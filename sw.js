@@ -1,5 +1,5 @@
-const CACHE = 'cc-remote-v3';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './marked.min.js'];
+const CACHE = 'cc-remote-v4';
+const ASSETS = ['./manifest.json', './icon.svg', './marked.min.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -18,8 +18,18 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  if (new URL(req.url).origin !== location.origin) return;
-  // network-first：始终取最新版本，离线时才回退缓存
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  // HTML 与导航请求：强制网络，确保每次打开都是最新版
+  if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' }).catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // 其他静态资源：network-first，离线回退缓存
   event.respondWith(
     fetch(req)
       .then((res) => {
