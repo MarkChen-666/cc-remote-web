@@ -46,6 +46,7 @@
   .tool .tm{font-size:10.5px;color:var(--faint);margin-top:1px}
   .tok{margin-left:auto;font-size:11px;color:var(--green);font-weight:600;flex:none}
   .cost{font-size:11px;color:var(--faint);text-align:center;padding:2px 0 6px}
+  .msgtime{font-size:10px;color:var(--faint);margin:1px 4px}
   footer{
     flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;
     padding-bottom:calc(10px + env(safe-area-inset-bottom));
@@ -188,7 +189,17 @@ function addUser(text) {
   chat.scrollTop = chat.scrollHeight;
 }
 
-function addUserBubble(text) {
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('zh-CN', {
+    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function addUserBubble(text, ts) {
+  if (ts) chat.appendChild(el('div', 'msgtime', fmtTime(ts)));
   chat.appendChild(el('div', 'bubble-user', text));
 }
 
@@ -277,13 +288,14 @@ function renderMessages(msgs) {
   }
   for (const m of msgs) {
     if (m.role === 'user') {
-      addUserBubble(m.content || '(非文本消息)');
+      addUserBubble(m.content || '(非文本消息)', m.sent_at);
     } else {
       if (m.tool_name) addToolCard(m.tool_name, '');
       if (m.content) {
         const wrap = el('div', 'msg');
         const who = el('div', 'who');
         who.append(el('span', 'dot'), document.createTextNode('Claude'));
+        if (m.sent_at) who.appendChild(el('span', 'msgtime', fmtTime(m.sent_at)));
         const txt = el('div', 'txt');
         txt.innerHTML = marked.parse(m.content);
         wrap.append(who, txt);
