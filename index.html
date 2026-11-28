@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.3.4 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.3.5 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.3.4</button>
+    <button class="verbtn" id="logBtn">v0.3.5</button>
   </div>
 </aside>
 
@@ -358,7 +358,7 @@ async function send() {
       for (const e of evs || []) handleEvent(e);
       offset += (evs || []).length;
       if ((evs || []).some((e) => e.type === 'result' || e.type === 'error')) break;
-      await sleep(1200);
+      await sleep(300);
     }
     const rows = await rpc('cc_get_command', { p_command: cmdId });
     if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
@@ -516,8 +516,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.3.4';
+const APP_VERSION = '0.3.5';
 const CHANGELOG = [
+  {
+    v: '0.3.5', date: '2026-11-28',
+    items: [
+      '事件轮询 1.2 秒 → 0.3 秒，流式回复延迟显著降低',
+      'daemon 批量写入事件，减少 Supabase 往返',
+      '检测电脑端活跃会话，避免同时写入分叉',
+    ],
+  },
   {
     v: '0.3.4', date: '2026-11-28',
     items: [
