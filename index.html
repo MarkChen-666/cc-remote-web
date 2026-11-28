@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.5 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.6 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.4.5</button>
+    <button class="verbtn" id="logBtn">v0.4.6</button>
   </div>
 </aside>
 
@@ -364,6 +364,21 @@ async function send() {
       p_mode: SETTINGS.mode || null,
       p_effort: SETTINGS.effort || null,
     });
+    // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新
+    const sidPoll = setInterval(async () => {
+      try {
+        const rows = await rpc('cc_get_command', { p_command: cmdId });
+        if (rows && rows[0] && rows[0].session_id) {
+          state.sessionId = rows[0].session_id;
+          clearInterval(sidPoll);
+          if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
+          refreshSession();
+        }
+      } catch (e) {
+        /* 忽略 */
+      }
+    }, 2000);
+
     let offset = 0;
     const started = Date.now();
     while (true) {
@@ -374,6 +389,7 @@ async function send() {
       if (Date.now() - started > 30000) break; // 轮询超时，交给会话刷新兜底
       await sleep(400);
     }
+    clearInterval(sidPoll);
     const rows = await rpc('cc_get_command', { p_command: cmdId });
     if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
   } catch (err) {
@@ -562,8 +578,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.4.5';
+const APP_VERSION = '0.4.6';
 const CHANGELOG = [
+  {
+    v: '0.4.6', date: '2026-11-29',
+    items: ['发送后并行轮询 session_id，拿到即启动会话刷新'],
+  },
   {
     v: '0.4.5', date: '2026-11-29',
     items: ['发送后立即启动刷新（不再等事件轮询）', '事件轮询 30 秒超时，交给会话刷新兜底'],
