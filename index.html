@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FAF9F5">
+<title>Claude Code</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#FAF9F5;--card:#fff;--ink:#1F1E1D;--muted:#7A756C;--faint:#A39D93;
+    --line:#E7E3DA;--accent:#D97757;--accent-deep:#B85F3E;--accent-soft:#FCF1EB;
+    --accent-line:#EDD3C5;--green:#3E8E62;
+  }
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex;flex-direction:column;overflow:hidden;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{
+    height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;
+    padding:0 14px;border-bottom:1px solid var(--line);
+    background:rgba(250,249,245,.94);backdrop-filter:blur(10px);
+  }
+  .iconbtn{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;
+    justify-content:center;border:none;background:none;font-size:19px;color:var(--ink)}
+  .title{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+  .title b{font-size:14.5px;font-weight:650;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .title small{font-size:10px;color:var(--faint);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  main{flex:1;overflow-y:auto;padding:14px 16px 8px;display:flex;flex-direction:column;gap:12px}
+  .day{align-self:center;font-size:11px;color:var(--faint);margin:2px 0;text-align:center}
+  .bubble-user{align-self:flex-end;max-width:82%;background:#2B2A28;color:#fff;
+    font-size:14.5px;line-height:1.5;padding:10px 14px;border-radius:18px 18px 5px 18px;white-space:pre-wrap;word-break:break-word}
+  .msg{display:flex;flex-direction:column;gap:8px}
+  .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .txt{font-size:14.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .tool{display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);
+    border-radius:13px;padding:10px 12px}
+  .tool .tn{font-size:12.5px;font-weight:600;color:#2C2925;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tool .tm{font-size:10.5px;color:var(--faint);margin-top:1px}
+  .tok{margin-left:auto;font-size:11px;color:var(--green);font-weight:600;flex:none}
+  .cost{font-size:11px;color:var(--faint);text-align:center;padding:2px 0 6px}
+  footer{
+    flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;
+    padding-bottom:calc(10px + env(safe-area-inset-bottom));
+    background:rgba(250,249,245,.96);border-top:1px solid var(--line);
+  }
+  footer input{flex:1;height:42px;border-radius:21px;border:1px solid var(--line);
+    background:#fff;padding:0 15px;font-size:15px;font-family:inherit;outline:none}
+  footer input:focus{border-color:var(--accent-line)}
+  .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
+    color:#fff;font-size:17px;flex:none;font-weight:700}
+  .send:disabled{opacity:.45}
+
+  #scrim{position:fixed;inset:0;background:rgba(28,24,18,.3);z-index:40;display:none}
+  #drawer{position:fixed;top:0;bottom:0;left:0;width:min(308px,82vw);background:#FBFAF7;z-index:50;
+    transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;
+    box-shadow:24px 0 50px -18px rgba(0,0,0,.3);padding-top:env(safe-area-inset-top)}
+  #drawer.open{transform:none}
+  .dhead{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+  .dproj{display:flex;align-items:center;justify-content:space-between;font-size:14.5px;font-weight:650}
+  .dpath{font-size:10.5px;color:var(--faint);margin-top:3px}
+  .newbtn{margin:12px 16px 4px;height:42px;border-radius:13px;border:none;background:var(--accent);
+    color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+  .dlist{flex:1;overflow-y:auto;padding:6px 10px 0}
+  .dgroup{font-size:10.5px;font-weight:650;color:var(--faint);letter-spacing:.9px;padding:12px 8px 6px}
+  .sess{display:flex;align-items:flex-start;gap:9px;padding:10px 8px;border-radius:11px;border:none;background:none;width:100%;text-align:left}
+  .sess:active{background:#F3EFE7}
+  .sess.active{background:#F3EFE7}
+  .sdot{width:6px;height:6px;border-radius:50%;margin-top:6px;flex:none;background:#CFC9BE}
+  .sdot.live{background:var(--green);box-shadow:0 0 0 3px rgba(62,142,98,.15)}
+  .stitle{font-size:13px;font-weight:600;color:#2C2925;line-height:1.35;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .smeta{font-size:10px;color:var(--faint);margin-top:2px}
+  .dfoot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);
+    display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
+  .pulse{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(62,142,98,.15)}
+  .pulse.off{background:#CFC9BE;box-shadow:none}
+
+  #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+  #pinModal.hidden{display:none}
+  #pinModal .ph{font-size:17px;font-weight:650}
+  #pinModal .ps{font-size:12.5px;color:var(--muted);text-align:center;max-width:260px;line-height:1.5}
+  #pinInput{width:250px;height:46px;border-radius:14px;border:1px solid var(--line);
+    padding:0 14px;font-size:16px;text-align:center;letter-spacing:2px;font-family:inherit;outline:none}
+  #pinBtn{width:250px;height:46px;border-radius:14px;border:none;background:var(--accent);
+    color:#fff;font-size:15px;font-weight:600}
+  #pinErr{color:var(--accent-deep);font-size:12.5px;min-height:18px}
+</style>
+</head>
+<body>
+<header>
+  <button class="iconbtn" id="menuBtn" aria-label="菜单">☰</button>
+  <div class="title">
+    <b id="projName">Claude Code</b>
+    <small id="projPath"></small>
+  </div>
+  <button class="iconbtn" id="newBtn" aria-label="新对话">＋</button>
+</header>
+
+<main id="chat">
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令</div>
+</main>
+
+<footer>
+  <input id="input" placeholder="说点什么…" enterkeyhint="send">
+  <button class="send" id="sendBtn">↑</button>
+</footer>
+
+<div id="scrim"></div>
+<aside id="drawer">
+  <div class="dhead">
+    <div class="dproj">
+      <span id="dProj">Claude Code</span>
+      <span style="font-size:12px;color:var(--faint)" id="dCount"></span>
+    </div>
+    <div class="dpath" id="dPath"></div>
+  </div>
+  <button class="newbtn" id="dNew">＋ 新建会话</button>
+  <div class="dlist" id="dList"></div>
+  <div class="dfoot"><span class="pulse" id="hbDot"></span><span id="hbText">检查电脑状态…</span></div>
+</aside>
+
+<div id="pinModal" class="hidden">
+  <div class="ph">输入 PIN</div>
+  <div class="ps">与电脑上 cc-remote/daemon/.env 里的 CC_REMOTE_PIN 一致</div>
+  <input id="pinInput" type="password" placeholder="12 位 PIN" autocomplete="off">
+  <button id="pinBtn">进入</button>
+  <div id="pinErr"></div>
+</div>
+
+<script>
+const CFG = { url: 'https://mjyhbchaugjnxjpdksib.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qeWhiY2hhdWdqbnhqcGRrc2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU3NjM1MjksImV4cCI6MjEwMTMzOTUyOX0._FbBPFybO5eIpu-jkkWNLpolZxWLJ8gs2cvn76tFKJw' };
+const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
+const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
+let PIN = localStorage.getItem('cc_pin') || '';
+const $ = (id) => document.getElementById(id);
+const chat = $('chat');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function rpc(name, params = {}) {
+  const r = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, {
+    method: 'POST', headers: H,
+    body: JSON.stringify({ p_pin: PIN, ...params }),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(text);
+  return text ? JSON.parse(text) : null;
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function addUser(text) {
+  chat.appendChild(el('div', 'bubble-user', text));
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function addUserBubble(text) {
+  chat.appendChild(el('div', 'bubble-user', text));
+}
+
+function addAssistantShell() {
+  const wrap = el('div', 'msg');
+  const who = el('div', 'who');
+  who.append(el('span', 'dot'), document.createTextNode('Claude'));
+  const txt = el('div', 'txt');
+  wrap.append(who, txt);
+  chat.appendChild(wrap);
+  chat.scrollTop = chat.scrollHeight;
+  return txt;
+}
+
+function addToolCard(name, detail) {
+  const card = el('div', 'tool');
+  const body = el('div');
+  body.append(el('div', 'tn', name || 'tool'), el('div', 'tm', detail || ''));
+  card.append(body, el('span', 'tok', '✓'));
+  chat.appendChild(card);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function addCost(text) {
+  chat.appendChild(el('div', 'cost', text));
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function handleEvent(ev) {
+  const p = ev.payload || {};
+  if (p.type === 'delta' && p.text) {
+    const last = chat.querySelector('.msg:last-of-type .txt');
+    if (last) last.textContent += p.text;
+    chat.scrollTop = chat.scrollHeight;
+  } else if (p.type === 'tool_use') {
+    addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
+  } else if (p.type === 'result') {
+    addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
+  } else if (p.type === 'error') {
+    addCost('错误：' + (p.message || '未知'));
+  }
+}
+
+async function send() {
+  const input = $('input');
+  const prompt = input.value.trim();
+  if (!prompt || state.busy) return;
+  state.busy = true;
+  $('sendBtn').disabled = true;
+  input.value = '';
+  addUser(prompt);
+  const txtEl = addAssistantShell();
+
+  try {
+    const cmdId = await rpc('cc_send', {
+      p_prompt: prompt, p_session: state.sessionId, p_project: state.projectPath,
+    });
+    let offset = 0;
+    while (true) {
+      const evs = await rpc('cc_fetch_events', { p_command: cmdId, p_offset: offset });
+      for (const e of evs || []) handleEvent(e);
+      offset += (evs || []).length;
+      if ((evs || []).some((e) => e.type === 'result' || e.type === 'error')) break;
+      await sleep(1200);
+    }
+    const rows = await rpc('cc_get_command', { p_command: cmdId });
+    if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
+  } catch (err) {
+    txtEl.textContent = txtEl.textContent || '发送失败：' + err.message;
+    addCost('发送失败：' + err.message);
+  } finally {
+    state.busy = false;
+    $('sendBtn').disabled = false;
+  }
+}
+
+function renderMessages(msgs) {
+  chat.innerHTML = '';
+  if (!msgs || !msgs.length) {
+    chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
+    return;
+  }
+  for (const m of msgs) {
+    if (m.role === 'user') {
+      addUserBubble(m.content || '(非文本消息)');
+    } else {
+      if (m.tool_name) addToolCard(m.tool_name, '');
+      if (m.content) {
+        const wrap = el('div', 'msg');
+        const who = el('div', 'who');
+        who.append(el('span', 'dot'), document.createTextNode('Claude'));
+        wrap.append(who, el('div', 'txt', m.content));
+        chat.appendChild(wrap);
+      }
+    }
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function openSession(s) {
+  state.sessionId = s.id;
+  closeDrawer();
+  chat.innerHTML = '';
+  chat.appendChild(el('div', 'day', s.title || s.id.slice(0, 8)));
+  try {
+    const msgs = await rpc('cc_list_messages', { p_session: s.id });
+    renderMessages(msgs);
+  } catch (err) {
+    addCost('读取历史失败：' + err.message);
+  }
+}
+
+async function loadSessions() {
+  try {
+    const rows = await rpc('cc_list_sessions');
+    const list = $('dList');
+    list.innerHTML = '';
+    $('dCount').textContent = (rows || []).length + ' 个会话';
+    if (!rows || !rows.length) {
+      list.appendChild(el('div', 'dgroup', '暂无会话（电脑端会定期同步）'));
+      return;
+    }
+    const groups = {};
+    for (const s of rows) {
+      const d = new Date(s.mtime);
+      const key = d.toDateString() === new Date().toDateString()
+        ? '今天' : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+      (groups[key] ||= []).push(s);
+    }
+    for (const [k, arr] of Object.entries(groups)) {
+      list.appendChild(el('div', 'dgroup', k));
+      for (const s of arr) {
+        const btn = el('button', 'sess' + (s.id === state.sessionId ? ' active' : ''));
+        const dot = el('span', 'sdot' + (s.id === state.sessionId ? ' live' : ''));
+        const body = el('div');
+        body.append(el('div', 'stitle', s.title || '(无标题)'));
+        const t = new Date(s.mtime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        body.append(el('div', 'smeta', `${t} · ${(s.size / 1024).toFixed(0)}KB`));
+        btn.append(dot, body);
+        btn.addEventListener('click', () => openSession(s));
+        list.appendChild(btn);
+      }
+    }
+  } catch (err) {
+    $('dList').textContent = '加载失败：' + err.message;
+  }
+}
+
+async function loadHeartbeat() {
+  try {
+    const rows = await rpc('cc_get_heartbeat');
+    const hb = rows && rows[0];
+    const dot = $('hbDot');
+    if (!hb) { $('hbText').textContent = '电脑未上报心跳'; dot.classList.add('off'); return; }
+    const age = (Date.now() - new Date(hb.last_seen).getTime()) / 1000;
+    const online = age < 90;
+    dot.classList.toggle('off', !online);
+    $('hbText').textContent = online
+      ? `电脑在线 · ${age < 60 ? Math.round(age) + ' 秒前' : Math.round(age / 60) + ' 分钟前'}`
+      : '电脑离线 · 指令会排队';
+  } catch (err) {
+    $('hbText').textContent = '心跳查询失败';
+  }
+}
+
+function openDrawer() {
+  $('drawer').classList.add('open');
+  $('scrim').style.display = 'block';
+  loadSessions();
+  loadHeartbeat();
+}
+function closeDrawer() {
+  $('drawer').classList.remove('open');
+  $('scrim').style.display = 'none';
+}
+function newSession() {
+  state.sessionId = null;
+  chat.innerHTML = '';
+  chat.appendChild(el('div', 'day', '新会话 · 说点什么'));
+  closeDrawer();
+  $('input').focus();
+}
+
+async function tryPin(pin) {
+  PIN = pin;
+  try {
+    await rpc('cc_list_sessions');
+    localStorage.setItem('cc_pin', pin);
+    $('pinModal').classList.add('hidden');
+    $('pinErr').textContent = '';
+    return true;
+  } catch (err) {
+    $('pinErr').textContent = 'PIN 不正确，或 SQL 尚未执行';
+    return false;
+  }
+}
+
+$('pinBtn').addEventListener('click', () => {
+  const v = $('pinInput').value.trim();
+  if (v) tryPin(v);
+});
+$('pinInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('pinBtn').click();
+});
+$('menuBtn').addEventListener('click', openDrawer);
+$('scrim').addEventListener('click', closeDrawer);
+$('newBtn').addEventListener('click', newSession);
+$('dNew').addEventListener('click', newSession);
+$('sendBtn').addEventListener('click', send);
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+(async function boot() {
+  if (!PIN) {
+    $('pinModal').classList.remove('hidden');
+    $('pinInput').focus();
+    return;
+  }
+  const ok = await tryPin(PIN);
+  if (!ok) {
+    $('pinModal').classList.remove('hidden');
+    $('pinInput').focus();
+  }
+})();
+</script>
+</body>
+</html>
