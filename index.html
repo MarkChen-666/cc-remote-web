@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.3.6 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.1 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.3.6</button>
+    <button class="verbtn" id="logBtn">v0.4.1</button>
   </div>
 </aside>
 
@@ -254,7 +254,7 @@ const chat = $('chat');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function rpc(name, params = {}) {
-  const r = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, {
+  const r = await fetch(`${CFG.url}/rpc/${name}`, {
     method: 'POST', headers: H,
     body: JSON.stringify({ p_pin: PIN, ...params }),
   });
@@ -524,7 +524,7 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.3.6';
+const APP_VERSION = '0.4.1';
 const CHANGELOG = [
   {
     v: '0.3.6', date: '2026-11-28',
