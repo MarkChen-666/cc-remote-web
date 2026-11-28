@@ -34,8 +34,10 @@
   .title small{font-size:10px;color:var(--faint);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   main{flex:1;overflow-y:auto;padding:14px 16px 8px;display:flex;flex-direction:column;gap:12px}
   .day{align-self:center;font-size:11px;color:var(--faint);margin:2px 0;text-align:center}
-  .bubble-user{align-self:flex-end;max-width:82%;background:#2B2A28;color:#fff;
+  .bubble-user{max-width:100%;background:#2B2A28;color:#fff;
     font-size:14.5px;line-height:1.5;padding:10px 14px;border-radius:18px 18px 5px 18px;white-space:pre-wrap;word-break:break-word}
+  .ubwrap{display:flex;flex-direction:column;align-items:flex-end;align-self:flex-end;max-width:82%;gap:3px}
+  .ubtime{font-size:10px;color:var(--faint);margin-right:5px}
   .msg{display:flex;flex-direction:column;gap:8px}
   .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
   .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
@@ -164,7 +166,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.3.0</button>
+    <button class="verbtn" id="logBtn">v0.3.1</button>
   </div>
 </aside>
 
@@ -226,8 +228,10 @@ function fmtTime(ts) {
 }
 
 function addUserBubble(text, ts) {
-  if (ts) chat.appendChild(el('div', 'msgtime', fmtTime(ts)));
-  chat.appendChild(el('div', 'bubble-user', text));
+  const wrap = el('div', 'ubwrap');
+  wrap.appendChild(el('div', 'bubble-user', text));
+  if (ts) wrap.appendChild(el('div', 'ubtime', fmtTime(ts)));
+  chat.appendChild(wrap);
 }
 
 function addAssistantShell() {
@@ -322,10 +326,10 @@ function renderMessages(msgs) {
         const wrap = el('div', 'msg');
         const who = el('div', 'who');
         who.append(el('span', 'dot'), document.createTextNode('Claude'));
-        if (m.sent_at) who.appendChild(el('span', 'msgtime', fmtTime(m.sent_at)));
         const txt = el('div', 'txt');
         txt.innerHTML = marked.parse(m.content);
         wrap.append(who, txt);
+        if (m.sent_at) wrap.appendChild(el('div', 'msgtime', fmtTime(m.sent_at)));
         chat.appendChild(wrap);
       }
     }
@@ -452,8 +456,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 const CHANGELOG = [
+  {
+    v: '0.3.1', date: '2026-11-28',
+    items: [
+      '时间位置调整：用户消息右下角，Claude 消息左下角',
+    ],
+  },
   {
     v: '0.3.0', date: '2026-11-28',
     items: [
