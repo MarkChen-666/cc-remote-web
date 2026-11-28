@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.3 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.4 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.4.3</button>
+    <button class="verbtn" id="logBtn">v0.4.4</button>
   </div>
 </aside>
 
@@ -376,6 +376,10 @@ async function send() {
   } finally {
     state.busy = false;
     $('sendBtn').disabled = false;
+    if (state.sessionId && !refreshTimer) {
+      refreshTimer = setInterval(refreshSession, 3000);
+    }
+    if (state.sessionId) refreshSession();
   }
 }
 
@@ -552,8 +556,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.4.3';
+const APP_VERSION = '0.4.4';
 const CHANGELOG = [
+  {
+    v: '0.4.4', date: '2026-11-29',
+    items: [
+      '发送消息后自动启动会话刷新（之前只有点开已有会话才启动）',
+      '从后台/锁屏回来时立即刷新（iOS 会冻结 JS）',
+    ],
+  },
   {
     v: '0.4.3', date: '2026-11-29',
     items: [
@@ -710,6 +721,13 @@ $('welcomeLog').addEventListener('click', (e) => {
   e.preventDefault();
   renderChangelog();
   $('logModal').classList.remove('hidden');
+});
+
+// 从后台/锁屏回来时立即刷新（iOS 会冻结 JS）
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.sessionId) {
+    refreshSession();
+  }
 });
 
 syncSettingsUI();
