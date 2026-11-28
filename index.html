@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.6 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.7 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,9 +218,11 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.4.6</button>
+    <button class="verbtn" id="logBtn">v0.4.7</button>
   </div>
 </aside>
+
+<div id="dbg" style="position:fixed;bottom:92px;right:12px;font-size:9px;color:#bbb;z-index:99;text-align:right;pointer-events:none"></div>
 
 <div id="logModal" class="hidden">
   <div class="logcard">
@@ -439,9 +441,14 @@ function renderMessages(msgs) {
 }
 
 async function refreshSession() {
-  if (!state.sessionId) return;
+  const dbg = $('dbg');
+  if (!state.sessionId) {
+    if (dbg) dbg.textContent = '刷新: 无 sessionId';
+    return;
+  }
   try {
     const msgs = await rpc('cc_list_messages', { p_session: state.sessionId });
+    if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 已渲染${renderedCount} | ${state.sessionId.slice(0, 8)}`;
     if (!msgs) return;
     if (msgs.length > renderedCount) {
       const newMsgs = msgs.slice(renderedCount);
@@ -450,7 +457,7 @@ async function refreshSession() {
       chat.scrollTop = chat.scrollHeight;
     }
   } catch (e) {
-    /* 静默失败，下次再试 */
+    if (dbg) dbg.textContent = '刷新失败: ' + String(e.message || e).slice(0, 80);
   }
 }
 
@@ -578,8 +585,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.4.6';
+const APP_VERSION = '0.4.7';
 const CHANGELOG = [
+  {
+    v: '0.4.7', date: '2026-11-29',
+    items: ['右下角增加刷新调试信息（排查刷新不生效）'],
+  },
   {
     v: '0.4.6', date: '2026-11-29',
     items: ['发送后并行轮询 session_id，拿到即启动会话刷新'],
