@@ -120,6 +120,11 @@
   .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
   .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
     font-weight:600;margin-left:auto;padding:2px 4px}
+  .setgroup{margin-top:14px}
+  .setlabel{font-size:12px;font-weight:650;color:var(--muted);margin-bottom:6px}
+  .setgroup select{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);
+    background:#fff;padding:0 10px;font-size:13.5px;font-family:inherit;color:var(--ink)}
+  .setnote{font-size:11px;color:var(--accent-deep);margin-top:6px;line-height:1.5;min-height:16px}
 
   #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
     flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
@@ -166,9 +171,45 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.3.1</button>
+    <button class="verbtn" id="setBtn">⚙ 设置</button>
+    <button class="verbtn" id="logBtn">v0.3.2</button>
   </div>
 </aside>
+
+<div id="setModal" class="hidden">
+  <div class="logcard">
+    <div class="loghead"><span>设置</span><button id="setClose">关闭</button></div>
+    <div class="logbody">
+      <div class="setgroup">
+        <div class="setlabel">模型</div>
+        <select id="setModel">
+          <option value="">Default (deepseek-v4-flash[1M])</option>
+          <option value="deepseek-v4-flash[1M]">deepseek-v4-flash[1M]</option>
+        </select>
+      </div>
+      <div class="setgroup">
+        <div class="setlabel">模式</div>
+        <select id="setMode">
+          <option value="default">Manual · 每次操作都审批</option>
+          <option value="acceptEdits">Edit automatically · 自动接受编辑</option>
+          <option value="plan">Plan · 只读规划，不改文件</option>
+          <option value="bypassPermissions">Auto · 自动批准（危险）</option>
+        </select>
+        <div class="setnote" id="modeNote"></div>
+      </div>
+      <div class="setgroup">
+        <div class="setlabel">Effort（思考强度）</div>
+        <select id="setEffort">
+          <option value="">默认</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="max">Max</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="logModal" class="hidden">
   <div class="logcard">
@@ -191,6 +232,11 @@ marked.setOptions({ breaks: true, gfm: true });
 const CFG = { url: 'https://mjyhbchaugjnxjpdksib.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qeWhiY2hhdWdqbnhqcGRrc2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU3NjM1MjksImV4cCI6MjEwMTMzOTUyOX0._FbBPFybO5eIpu-jkkWNLpolZxWLJ8gs2cvn76tFKJw' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
 const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
+const SETTINGS = {
+  model: localStorage.getItem('cc_model') || '',
+  mode: localStorage.getItem('cc_mode') || 'default',
+  effort: localStorage.getItem('cc_effort') || '',
+};
 let PIN = localStorage.getItem('cc_pin') || '';
 const $ = (id) => document.getElementById(id);
 const chat = $('chat');
@@ -291,6 +337,9 @@ async function send() {
   try {
     const cmdId = await rpc('cc_send', {
       p_prompt: prompt, p_session: state.sessionId, p_project: state.projectPath,
+      p_model: SETTINGS.model || null,
+      p_mode: SETTINGS.mode || null,
+      p_effort: SETTINGS.effort || null,
     });
     let offset = 0;
     while (true) {
@@ -456,8 +505,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 const CHANGELOG = [
+  {
+    v: '0.3.2', date: '2026-11-28',
+    items: [
+      '手机端可切换模型、模式（Manual/Edit/Plan/Auto）、Effort',
+      '模型与模式随每条指令发送，电脑端按此执行',
+    ],
+  },
   {
     v: '0.3.1', date: '2026-11-28',
     items: [
@@ -509,6 +565,43 @@ $('logBtn').addEventListener('click', () => {
 $('logClose').addEventListener('click', () => $('logModal').classList.add('hidden'));
 $('logModal').addEventListener('click', (e) => {
   if (e.target === $('logModal')) $('logModal').classList.add('hidden');
+});
+
+// ---- 设置面板 ----
+function updateModeNote() {
+  const m = $('setMode').value;
+  $('modeNote').textContent =
+    m === 'bypassPermissions' ? '⚠ 自动批准所有操作，包括删除文件、运行命令。只在可信任务中使用。'
+    : m === 'acceptEdits' ? '自动接受文件编辑，运行命令仍会请求审批。'
+    : m === 'plan' ? '只读分析，不会修改任何文件。'
+    : '每个工具调用都会在手机上请求审批。';
+}
+
+function openSettings() {
+  $('setModel').value = SETTINGS.model;
+  $('setMode').value = SETTINGS.mode;
+  $('setEffort').value = SETTINGS.effort;
+  updateModeNote();
+  $('setModal').classList.remove('hidden');
+}
+
+$('setBtn').addEventListener('click', openSettings);
+$('setClose').addEventListener('click', () => $('setModal').classList.add('hidden'));
+$('setModal').addEventListener('click', (e) => {
+  if (e.target === $('setModal')) $('setModal').classList.add('hidden');
+});
+$('setModel').addEventListener('change', (e) => {
+  SETTINGS.model = e.target.value;
+  localStorage.setItem('cc_model', SETTINGS.model);
+});
+$('setMode').addEventListener('change', (e) => {
+  SETTINGS.mode = e.target.value;
+  localStorage.setItem('cc_mode', SETTINGS.mode);
+  updateModeNote();
+});
+$('setEffort').addEventListener('change', (e) => {
+  SETTINGS.effort = e.target.value;
+  localStorage.setItem('cc_effort', SETTINGS.effort);
 });
 
 // ---- Service Worker：离线缓存 + 更新后自动刷新 ----
