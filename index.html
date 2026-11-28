@@ -103,6 +103,22 @@
   .txt strong{font-weight:650}
   .txt img{max-width:100%;border-radius:8px}
 
+  #logModal{position:fixed;inset:0;background:rgba(28,24,18,.4);z-index:60;display:flex;
+    align-items:flex-end;justify-content:center;padding:20px}
+  #logModal.hidden{display:none}
+  .logcard{background:#fff;border-radius:18px;width:100%;max-width:380px;max-height:70vh;
+    display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px -12px rgba(0,0,0,.3)}
+  .loghead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;
+    border-bottom:1px solid var(--line);font-weight:650;font-size:15px}
+  .loghead button{border:none;background:none;color:var(--accent-deep);font-size:14px}
+  .logbody{overflow-y:auto;padding:8px 16px 20px}
+  .logver{font-weight:650;font-size:14px;margin-top:14px}
+  .logdate{font-size:11px;color:var(--faint);margin-left:6px;font-weight:400}
+  .logitem{font-size:13px;line-height:1.7;color:#3A362F;padding-left:14px;position:relative}
+  .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
+  .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
+    font-weight:600;margin-left:auto;padding:2px 4px}
+
   #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
     flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
   #pinModal.hidden{display:none}
@@ -145,8 +161,19 @@
   </div>
   <button class="newbtn" id="dNew">＋ 新建会话</button>
   <div class="dlist" id="dList"></div>
-  <div class="dfoot"><span class="pulse" id="hbDot"></span><span id="hbText">检查电脑状态…</span></div>
+  <div class="dfoot">
+    <span class="pulse" id="hbDot"></span>
+    <span id="hbText">检查电脑状态…</span>
+    <button class="verbtn" id="logBtn">v0.3.0</button>
+  </div>
 </aside>
+
+<div id="logModal" class="hidden">
+  <div class="logcard">
+    <div class="loghead"><span>更新日志</span><button id="logClose">关闭</button></div>
+    <div class="logbody" id="logBody"></div>
+  </div>
+</div>
 
 <div id="pinModal" class="hidden">
   <div class="ph">输入 PIN</div>
@@ -423,6 +450,67 @@ $('sendBtn').addEventListener('click', send);
 $('input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
+
+// ---- 版本与更新日志 ----
+const APP_VERSION = '0.3.0';
+const CHANGELOG = [
+  {
+    v: '0.3.0', date: '2026-11-28',
+    items: [
+      '消息显示发送时间',
+      '顶部标题跟随当前会话',
+      '历史消息扩展到最近 300 条',
+      'Markdown 渲染（标题/表格/代码块）',
+      'Service Worker + 自动更新检查',
+    ],
+  },
+  {
+    v: '0.2.0', date: '2026-11-28',
+    items: [
+      'RPC + PIN 安全加固，anon key 公开无害',
+      '会话标题与电脑端完全一致',
+      '会话列表自动清理过期项',
+    ],
+  },
+  {
+    v: '0.1.0', date: '2026-11-28',
+    items: [
+      '初始版本：聊天、会话列表、流式回复、审批卡片',
+      'Supabase 跨网通道，电脑离线时指令排队',
+    ],
+  },
+];
+
+function renderChangelog() {
+  const body = $('logBody');
+  body.innerHTML = '';
+  for (const entry of CHANGELOG) {
+    const head = el('div', 'logver', 'v' + entry.v);
+    head.appendChild(el('span', 'logdate', entry.date));
+    body.appendChild(head);
+    for (const item of entry.items) body.appendChild(el('div', 'logitem', item));
+  }
+}
+
+$('logBtn').addEventListener('click', () => {
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+$('logClose').addEventListener('click', () => $('logModal').classList.add('hidden'));
+$('logModal').addEventListener('click', (e) => {
+  if (e.target === $('logModal')) $('logModal').classList.add('hidden');
+});
+
+// ---- Service Worker：离线缓存 + 更新后自动刷新 ----
+if ('serviceWorker' in navigator) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 (async function boot() {
   if (!PIN) {
