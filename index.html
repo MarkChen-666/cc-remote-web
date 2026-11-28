@@ -120,11 +120,22 @@
   .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
   .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
     font-weight:600;margin-left:auto;padding:2px 4px}
-  .setgroup{margin-top:14px}
-  .setlabel{font-size:12px;font-weight:650;color:var(--muted);margin-bottom:6px}
-  .setgroup select{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);
-    background:#fff;padding:0 10px;font-size:13.5px;font-family:inherit;color:var(--ink)}
-  .setnote{font-size:11px;color:var(--accent-deep);margin-top:6px;line-height:1.5;min-height:16px}
+  .setbar{flex:none;display:flex;gap:6px;padding:8px 12px 6px;background:var(--bg);
+    border-top:1px solid var(--line);overflow-x:auto}
+  .setchip{flex:none;font-size:11.5px;color:#4A463F;background:#fff;border:1px solid var(--line);
+    padding:5px 10px;border-radius:999px;font-family:inherit;white-space:nowrap}
+  .setchip:active{background:#F3EFE7}
+  .setchip.warn{color:var(--accent-deep);border-color:var(--accent-line);background:var(--accent-soft)}
+  .setpanel{display:none;flex:none;padding:10px 12px 14px;background:#fff;
+    border-top:1px solid var(--line);max-height:45vh;overflow-y:auto}
+  .setpanel.open{display:block}
+  .setgroup{margin-top:12px}
+  .setgroup:first-child{margin-top:0}
+  .setlabel{font-size:11.5px;font-weight:650;color:var(--muted);margin-bottom:5px}
+  .setgroup select{width:100%;height:38px;border-radius:10px;border:1px solid var(--line);
+    background:#fff;padding:0 10px;font-size:13px;font-family:inherit;color:var(--ink)}
+  .setnote{font-size:10.5px;color:var(--accent-deep);margin-top:5px;line-height:1.45;min-height:14px}
+  .loglink{color:var(--accent-deep);text-decoration:none;font-weight:600}
 
   #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
     flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
@@ -149,8 +160,44 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令</div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.3.3 更新日志</a></div>
 </main>
+
+<div class="setbar" id="setBar">
+  <button class="setchip" id="chipModel">模型: Default</button>
+  <button class="setchip" id="chipMode">模式: Manual</button>
+  <button class="setchip" id="chipEffort">Effort: 默认</button>
+</div>
+
+<div class="setpanel" id="setPanel">
+  <div class="setgroup">
+    <div class="setlabel">模型</div>
+    <select id="setModel">
+      <option value="">Default (deepseek-v4-flash[1M])</option>
+      <option value="deepseek-v4-flash[1M]">deepseek-v4-flash[1M]</option>
+    </select>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">模式</div>
+    <select id="setMode">
+      <option value="default">Manual · 每次操作都审批</option>
+      <option value="acceptEdits">Edit automatically · 自动接受编辑</option>
+      <option value="plan">Plan · 只读规划，不改文件</option>
+      <option value="bypassPermissions">Auto · 自动批准（危险）</option>
+    </select>
+    <div class="setnote" id="modeNote"></div>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">Effort（思考强度）</div>
+    <select id="setEffort">
+      <option value="">默认</option>
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+      <option value="max">Max</option>
+    </select>
+  </div>
+</div>
 
 <footer>
   <input id="input" placeholder="说点什么…" enterkeyhint="send">
@@ -171,45 +218,9 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="setBtn">⚙ 设置</button>
-    <button class="verbtn" id="logBtn">v0.3.2</button>
+    <button class="verbtn" id="logBtn">v0.3.3</button>
   </div>
 </aside>
-
-<div id="setModal" class="hidden">
-  <div class="logcard">
-    <div class="loghead"><span>设置</span><button id="setClose">关闭</button></div>
-    <div class="logbody">
-      <div class="setgroup">
-        <div class="setlabel">模型</div>
-        <select id="setModel">
-          <option value="">Default (deepseek-v4-flash[1M])</option>
-          <option value="deepseek-v4-flash[1M]">deepseek-v4-flash[1M]</option>
-        </select>
-      </div>
-      <div class="setgroup">
-        <div class="setlabel">模式</div>
-        <select id="setMode">
-          <option value="default">Manual · 每次操作都审批</option>
-          <option value="acceptEdits">Edit automatically · 自动接受编辑</option>
-          <option value="plan">Plan · 只读规划，不改文件</option>
-          <option value="bypassPermissions">Auto · 自动批准（危险）</option>
-        </select>
-        <div class="setnote" id="modeNote"></div>
-      </div>
-      <div class="setgroup">
-        <div class="setlabel">Effort（思考强度）</div>
-        <select id="setEffort">
-          <option value="">默认</option>
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-          <option value="max">Max</option>
-        </select>
-      </div>
-    </div>
-  </div>
-</div>
 
 <div id="logModal" class="hidden">
   <div class="logcard">
@@ -505,8 +516,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.3.2';
+const APP_VERSION = '0.3.3';
 const CHANGELOG = [
+  {
+    v: '0.3.3', date: '2026-11-28',
+    items: [
+      '设置改为输入框上方的选项条，点开展开详细设置',
+      '更新日志入口移到页面顶部，一进页面就能看到',
+    ],
+  },
   {
     v: '0.3.2', date: '2026-11-28',
     items: [
@@ -568,6 +586,15 @@ $('logModal').addEventListener('click', (e) => {
 });
 
 // ---- 设置面板 ----
+const MODE_LABEL = { default: 'Manual', acceptEdits: 'Edit', plan: 'Plan', bypassPermissions: 'Auto' };
+
+function updateChips() {
+  $('chipModel').textContent = '模型: ' + (SETTINGS.model ? 'Flash 1M' : 'Default');
+  $('chipMode').textContent = '模式: ' + (MODE_LABEL[SETTINGS.mode] || 'Manual');
+  $('chipMode').classList.toggle('warn', SETTINGS.mode === 'bypassPermissions');
+  $('chipEffort').textContent = 'Effort: ' + (SETTINGS.effort || '默认');
+}
+
 function updateModeNote() {
   const m = $('setMode').value;
   $('modeNote').textContent =
@@ -577,32 +604,40 @@ function updateModeNote() {
     : '每个工具调用都会在手机上请求审批。';
 }
 
-function openSettings() {
+function syncSettingsUI() {
   $('setModel').value = SETTINGS.model;
   $('setMode').value = SETTINGS.mode;
   $('setEffort').value = SETTINGS.effort;
   updateModeNote();
-  $('setModal').classList.remove('hidden');
+  updateChips();
 }
 
-$('setBtn').addEventListener('click', openSettings);
-$('setClose').addEventListener('click', () => $('setModal').classList.add('hidden'));
-$('setModal').addEventListener('click', (e) => {
-  if (e.target === $('setModal')) $('setModal').classList.add('hidden');
+$('setBar').addEventListener('click', () => {
+  $('setPanel').classList.toggle('open');
 });
 $('setModel').addEventListener('change', (e) => {
   SETTINGS.model = e.target.value;
   localStorage.setItem('cc_model', SETTINGS.model);
+  updateChips();
 });
 $('setMode').addEventListener('change', (e) => {
   SETTINGS.mode = e.target.value;
   localStorage.setItem('cc_mode', SETTINGS.mode);
   updateModeNote();
+  updateChips();
 });
 $('setEffort').addEventListener('change', (e) => {
   SETTINGS.effort = e.target.value;
   localStorage.setItem('cc_effort', SETTINGS.effort);
+  updateChips();
 });
+$('welcomeLog').addEventListener('click', (e) => {
+  e.preventDefault();
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+
+syncSettingsUI();
 
 // ---- Service Worker：离线缓存 + 更新后自动刷新 ----
 if ('serviceWorker' in navigator) {
