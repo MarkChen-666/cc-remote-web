@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.3.5 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.3.6 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.3.5</button>
+    <button class="verbtn" id="logBtn">v0.3.6</button>
   </div>
 </aside>
 
@@ -318,7 +318,15 @@ function addCost(text) {
 
 function handleEvent(ev) {
   const p = ev.payload || {};
-  if (p.type === 'delta' && p.text) {
+  if (p.type === 'text' && p.text) {
+    // 完整消息（关闭逐字流式时）
+    const last = chat.querySelector('.msg:last-of-type .txt');
+    if (last) {
+      last.dataset.raw = p.text;
+      last.innerHTML = marked.parse(p.text);
+    }
+    chat.scrollTop = chat.scrollHeight;
+  } else if (p.type === 'delta' && p.text) {
     const last = chat.querySelector('.msg:last-of-type .txt');
     if (last) {
       const raw = (last.dataset.raw || '') + p.text;
@@ -516,8 +524,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.3.5';
+const APP_VERSION = '0.3.6';
 const CHANGELOG = [
+  {
+    v: '0.3.6', date: '2026-11-28',
+    items: ['关闭逐字流式，改为完整消息，大幅减少事件数', '处理 text 事件类型'],
+  },
   {
     v: '0.3.5', date: '2026-11-28',
     items: [
