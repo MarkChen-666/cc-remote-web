@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.1 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.2 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.4.1</button>
+    <button class="verbtn" id="logBtn">v0.4.2</button>
   </div>
 </aside>
 
@@ -379,30 +379,53 @@ async function send() {
   }
 }
 
+function renderOneMessage(m) {
+  if (m.role === 'user') {
+    addUserBubble(m.content || '(非文本消息)', m.sent_at);
+  } else {
+    if (m.tool_name) addToolCard(m.tool_name, '');
+    if (m.content) {
+      const wrap = el('div', 'msg');
+      const who = el('div', 'who');
+      who.append(el('span', 'dot'), document.createTextNode('Claude'));
+      const txt = el('div', 'txt');
+      txt.innerHTML = marked.parse(m.content);
+      wrap.append(who, txt);
+      if (m.sent_at) wrap.appendChild(el('div', 'msgtime', fmtTime(m.sent_at)));
+      chat.appendChild(wrap);
+    }
+  }
+}
+
+let renderedCount = 0;
+let refreshTimer = null;
+
 function renderMessages(msgs) {
   chat.innerHTML = '';
+  renderedCount = 0;
   if (!msgs || !msgs.length) {
     chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
     return;
   }
-  for (const m of msgs) {
-    if (m.role === 'user') {
-      addUserBubble(m.content || '(非文本消息)', m.sent_at);
-    } else {
-      if (m.tool_name) addToolCard(m.tool_name, '');
-      if (m.content) {
-        const wrap = el('div', 'msg');
-        const who = el('div', 'who');
-        who.append(el('span', 'dot'), document.createTextNode('Claude'));
-        const txt = el('div', 'txt');
-        txt.innerHTML = marked.parse(m.content);
-        wrap.append(who, txt);
-        if (m.sent_at) wrap.appendChild(el('div', 'msgtime', fmtTime(m.sent_at)));
-        chat.appendChild(wrap);
-      }
-    }
-  }
+  for (const m of msgs) renderOneMessage(m);
+  renderedCount = msgs.length;
   chat.scrollTop = chat.scrollHeight;
+}
+
+async function refreshSession() {
+  if (!state.sessionId || state.busy) return;
+  try {
+    const msgs = await rpc('cc_list_messages', { p_session: state.sessionId });
+    if (!msgs) return;
+    if (msgs.length > renderedCount) {
+      const newMsgs = msgs.slice(renderedCount);
+      for (const m of newMsgs) renderOneMessage(m);
+      renderedCount = msgs.length;
+      chat.scrollTop = chat.scrollHeight;
+    }
+  } catch (e) {
+    /* 静默失败，下次再试 */
+  }
 }
 
 async function openSession(s) {
@@ -418,6 +441,8 @@ async function openSession(s) {
   } catch (err) {
     addCost('读取历史失败：' + err.message);
   }
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(refreshSession, 3000);
 }
 
 async function loadSessions() {
@@ -485,6 +510,9 @@ function closeDrawer() {
 }
 function newSession() {
   state.sessionId = null;
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+  renderedCount = 0;
   $('projName').textContent = 'Claude Code';
   $('projPath').textContent = '';
   chat.innerHTML = '';
@@ -524,7 +552,7 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.4.2';
 const CHANGELOG = [
   {
     v: '0.3.6', date: '2026-11-28',
