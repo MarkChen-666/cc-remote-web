@@ -296,6 +296,8 @@ function renderMessages(msgs) {
 
 async function openSession(s) {
   state.sessionId = s.id;
+  $('projName').textContent = s.title || 'Claude Code';
+  $('projPath').textContent = s.id.slice(0, 8) + ' · ' + new Date(s.mtime).toLocaleDateString('zh-CN');
   closeDrawer();
   chat.innerHTML = '';
   chat.appendChild(el('div', 'day', s.title || s.id.slice(0, 8)));
@@ -372,6 +374,8 @@ function closeDrawer() {
 }
 function newSession() {
   state.sessionId = null;
+  $('projName').textContent = 'Claude Code';
+  $('projPath').textContent = '';
   chat.innerHTML = '';
   chat.appendChild(el('div', 'day', '新会话 · 说点什么'));
   closeDrawer();
