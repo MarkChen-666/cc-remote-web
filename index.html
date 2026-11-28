@@ -83,6 +83,25 @@
   .pulse{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(62,142,98,.15)}
   .pulse.off{background:#CFC9BE;box-shadow:none}
 
+  .txt h1,.txt h2,.txt h3,.txt h4{margin:12px 0 6px;line-height:1.35;font-weight:650}
+  .txt h1{font-size:19px}.txt h2{font-size:17px}.txt h3{font-size:15.5px}.txt h4{font-size:14.5px}
+  .txt p{margin:6px 0}
+  .txt ul,.txt ol{margin:6px 0;padding-left:20px}
+  .txt li{margin:2px 0}
+  .txt code{background:#F3F0E9;padding:2px 5px;border-radius:5px;font-size:12.5px;
+    font-family:Consolas,"Cascadia Code",monospace}
+  .txt pre{background:#F7F5EF;border:1px solid var(--line);border-radius:10px;
+    padding:10px;overflow-x:auto;margin:8px 0}
+  .txt pre code{background:none;padding:0;font-size:12px;line-height:1.55}
+  .txt table{border-collapse:collapse;margin:8px 0;font-size:12.5px;display:block;overflow-x:auto}
+  .txt th,.txt td{border:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
+  .txt th{background:#F7F5EF;font-weight:600}
+  .txt blockquote{border-left:3px solid var(--accent-line);padding-left:10px;color:var(--muted);margin:8px 0}
+  .txt hr{border:none;border-top:1px solid var(--line);margin:12px 0}
+  .txt a{color:var(--accent-deep)}
+  .txt strong{font-weight:650}
+  .txt img{max-width:100%;border-radius:8px}
+
   #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
     flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
   #pinModal.hidden{display:none}
@@ -136,7 +155,9 @@
   <div id="pinErr"></div>
 </div>
 
+<script src="marked.min.js"></script>
 <script>
+marked.setOptions({ breaks: true, gfm: true });
 const CFG = { url: 'https://mjyhbchaugjnxjpdksib.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qeWhiY2hhdWdqbnhqcGRrc2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU3NjM1MjksImV4cCI6MjEwMTMzOTUyOX0._FbBPFybO5eIpu-jkkWNLpolZxWLJ8gs2cvn76tFKJw' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
 const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
@@ -200,7 +221,11 @@ function handleEvent(ev) {
   const p = ev.payload || {};
   if (p.type === 'delta' && p.text) {
     const last = chat.querySelector('.msg:last-of-type .txt');
-    if (last) last.textContent += p.text;
+    if (last) {
+      const raw = (last.dataset.raw || '') + p.text;
+      last.dataset.raw = raw;
+      last.innerHTML = marked.parse(raw);
+    }
     chat.scrollTop = chat.scrollHeight;
   } else if (p.type === 'tool_use') {
     addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
@@ -259,7 +284,9 @@ function renderMessages(msgs) {
         const wrap = el('div', 'msg');
         const who = el('div', 'who');
         who.append(el('span', 'dot'), document.createTextNode('Claude'));
-        wrap.append(who, el('div', 'txt', m.content));
+        const txt = el('div', 'txt');
+        txt.innerHTML = marked.parse(m.content);
+        wrap.append(who, txt);
         chat.appendChild(wrap);
       }
     }

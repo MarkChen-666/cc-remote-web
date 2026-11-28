@@ -1,5 +1,5 @@
-const CACHE = 'cc-remote-v1';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
+const CACHE = 'cc-remote-v2';
+const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './marked.min.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
