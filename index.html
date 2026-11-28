@@ -160,7 +160,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.4 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.5 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +218,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.4.4</button>
+    <button class="verbtn" id="logBtn">v0.4.5</button>
   </div>
 </aside>
 
@@ -352,6 +352,10 @@ async function send() {
   input.value = '';
   addUser(prompt);
   const txtEl = addAssistantShell();
+  // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
+  if (state.sessionId && !refreshTimer) {
+    refreshTimer = setInterval(refreshSession, 3000);
+  }
 
   try {
     const cmdId = await rpc('cc_send', {
@@ -361,12 +365,14 @@ async function send() {
       p_effort: SETTINGS.effort || null,
     });
     let offset = 0;
+    const started = Date.now();
     while (true) {
       const evs = await rpc('cc_fetch_events', { p_command: cmdId, p_offset: offset });
       for (const e of evs || []) handleEvent(e);
       offset += (evs || []).length;
       if ((evs || []).some((e) => e.type === 'result' || e.type === 'error')) break;
-      await sleep(300);
+      if (Date.now() - started > 30000) break; // 轮询超时，交给会话刷新兜底
+      await sleep(400);
     }
     const rows = await rpc('cc_get_command', { p_command: cmdId });
     if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
@@ -417,7 +423,7 @@ function renderMessages(msgs) {
 }
 
 async function refreshSession() {
-  if (!state.sessionId || state.busy) return;
+  if (!state.sessionId) return;
   try {
     const msgs = await rpc('cc_list_messages', { p_session: state.sessionId });
     if (!msgs) return;
@@ -556,8 +562,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.4.4';
+const APP_VERSION = '0.4.5';
 const CHANGELOG = [
+  {
+    v: '0.4.5', date: '2026-11-29',
+    items: ['发送后立即启动刷新（不再等事件轮询）', '事件轮询 30 秒超时，交给会话刷新兜底'],
+  },
   {
     v: '0.4.4', date: '2026-11-29',
     items: [
