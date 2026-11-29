@@ -49,6 +49,14 @@
   .tok{margin-left:auto;font-size:11px;color:var(--green);font-weight:600;flex:none}
   .cost{font-size:11px;color:var(--faint);text-align:center;padding:2px 0 6px}
   .msgtime{font-size:10px;color:var(--faint);margin:1px 4px}
+  .approve{background:#FCF1EB;border:1px solid #EDD3C5;border-radius:16px;padding:13px 14px;margin:6px 0}
+  .approve .ah{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:650;color:var(--accent-deep)}
+  .approve .ab{font-size:12.5px;color:#8A6A5B;margin-top:6px;line-height:1.5;word-break:break-all;max-height:80px;overflow-y:auto}
+  .approve .arow{display:flex;gap:8px;margin-top:11px;align-items:center}
+  .btn-p{border:none;background:var(--accent);color:#fff;font-size:13px;font-weight:600;
+    padding:8px 18px;border-radius:10px;font-family:inherit}
+  .btn-s{border:1px solid #E2C7B8;background:#fff;color:#6B4A3A;font-size:13px;font-weight:600;
+    padding:8px 16px;border-radius:10px;font-family:inherit}
   footer{
     flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;
     padding-bottom:calc(10px + env(safe-area-inset-bottom));
@@ -160,7 +168,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.4.8 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.0 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -218,7 +226,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.4.8</button>
+    <button class="verbtn" id="logBtn">v0.5.0</button>
   </div>
 </aside>
 
@@ -366,6 +374,8 @@ async function send() {
       p_mode: SETTINGS.mode || null,
       p_effort: SETTINGS.effort || null,
     });
+    currentCommandId = cmdId;
+    if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
     // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新
     const sidPoll = setInterval(async () => {
       try {
@@ -438,6 +448,54 @@ function renderMessages(msgs) {
   }
   for (const m of msgs) renderOneMessage(m);
   renderedCount = msgs.length;
+  chat.scrollTop = chat.scrollHeight;
+}
+
+let currentCommandId = null;
+let approvalPoll = null;
+
+async function checkApprovals() {
+  if (!currentCommandId) return;
+  try {
+    const rows = await rpc('cc_list_approvals', { p_command: currentCommandId });
+    if (!rows || !rows.length) return;
+    for (const a of rows) {
+      if (document.querySelector(`[data-approval="${a.id}"]`)) continue;
+      renderApproval(a);
+    }
+  } catch (e) {
+    /* 忽略 */
+  }
+}
+
+function renderApproval(a) {
+  const card = el('div', 'approve');
+  card.dataset.approval = a.id;
+  card.appendChild(el('div', 'ah', '⚠ 需要授权'));
+  const detail = a.tool_input ? JSON.stringify(a.tool_input).slice(0, 200) : '';
+  card.appendChild(el('div', 'ab', `${a.tool_name}  ${detail}`));
+  const row = el('div', 'arow');
+  const allow = el('button', 'btn-p', '允许');
+  const deny = el('button', 'btn-s', '拒绝');
+  allow.addEventListener('click', async () => {
+    try {
+      await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'allow' });
+    } catch (e) {
+      /* 忽略 */
+    }
+    card.remove();
+  });
+  deny.addEventListener('click', async () => {
+    try {
+      await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'deny' });
+    } catch (e) {
+      /* 忽略 */
+    }
+    card.remove();
+  });
+  row.append(allow, deny);
+  card.appendChild(row);
+  chat.appendChild(card);
   chat.scrollTop = chat.scrollHeight;
 }
 
@@ -586,8 +644,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.4.8';
+const APP_VERSION = '0.5.0';
 const CHANGELOG = [
+  {
+    v: '0.5.0', date: '2026-11-29',
+    items: ['审批机制：Claude 调用工具前手机弹审批卡片（允许/拒绝）', '审批超时 90 秒自动拒绝'],
+  },
   {
     v: '0.4.8', date: '2026-11-29',
     items: ['修复核心问题：按最后一条消息ID判断变化（之前按数量，300条上限导致检测不到）', '调试小字移到顶部居中'],
