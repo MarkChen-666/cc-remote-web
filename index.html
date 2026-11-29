@@ -42,7 +42,7 @@
     pointer-events:none;z-index:0}
   #wm svg{width:56%;max-width:320px}
   #wm .eyes{animation:wmLook 20s ease-in-out infinite}
-  #wm .eye{transform-box:fill-box;transform-origin:center;animation:wmBlink 16s ease-in-out infinite}
+  #wm .eye{transform-box:fill-box;transform-origin:center;animation:wmBlink 9s ease-in-out infinite}
   @keyframes wmLook{
     0%,30%{transform:translateX(0)}
     38%{transform:translateX(-14px)}
@@ -53,7 +53,7 @@
     94%,97%{transform:translateX(14px)}
     100%{transform:translateX(0)}
   }
-  @keyframes wmBlink{0%,94%,100%{transform:scaleY(1)}96%,97.5%{transform:scaleY(.12)}}
+  @keyframes wmBlink{0%,91%,100%{transform:scaleY(1)}94%,96.5%{transform:scaleY(.12)}}
   @media (prefers-reduced-motion:reduce){#wm .eyes,#wm .eye{animation:none}}
   .day{align-self:center;font-size:11px;color:var(--faint);margin:1px 0;text-align:center}
   .bubble-user{max-width:100%;background:#2B2A28;color:#fff;
@@ -252,7 +252,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.3 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.4 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -334,7 +334,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.3</button>
+    <button class="verbtn" id="logBtn">v0.8.4</button>
   </div>
 </aside>
 
@@ -1163,8 +1163,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.3';
+const APP_VERSION = '0.8.4';
 const CHANGELOG = [
+  {
+    v: '0.8.4', date: '2026-11-29',
+    items: ['眨眼恢复 9 秒原频率；眼睛中间停留的调整保留'],
+  },
   {
     v: '0.8.3', date: '2026-11-29',
     items: [
