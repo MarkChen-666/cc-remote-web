@@ -76,6 +76,9 @@
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
+  .imgview{position:fixed;inset:0;background:rgba(20,18,15,.94);z-index:120;display:none;
+    align-items:center;justify-content:center;padding:16px}
+  .imgview img{max-width:100%;max-height:100%;border-radius:8px}
   .errwrap{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0}
   .bubble-err{max-width:100%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
     font-size:12px;line-height:1.55;padding:8px 14px;border-radius:12px;text-align:center}
@@ -185,7 +188,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.7 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.8 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -260,7 +263,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.7</button>
+    <button class="verbtn" id="logBtn">v0.5.8</button>
   </div>
 </aside>
 
@@ -345,6 +348,22 @@ function fmtTime(ts) {
   });
 }
 
+function openImageViewer(src) {
+  let v = document.getElementById('imgViewer');
+  if (!v) {
+    v = document.createElement('div');
+    v.id = 'imgViewer';
+    v.className = 'imgview';
+    const im = document.createElement('img');
+    im.id = 'imgViewerImg';
+    v.appendChild(im);
+    v.addEventListener('click', () => { v.style.display = 'none'; });
+    document.body.appendChild(v);
+  }
+  document.getElementById('imgViewerImg').src = src;
+  v.style.display = 'flex';
+}
+
 function addUserBubble(text, ts, img) {
   const wrap = el('div', 'ubwrap');
   const bubble = el('div', 'bubble-user', text);
@@ -352,6 +371,7 @@ function addUserBubble(text, ts, img) {
     const im = document.createElement('img');
     im.src = img;
     im.className = 'ubimg';
+    im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(img); });
     bubble.appendChild(im);
   }
   wrap.appendChild(bubble);
@@ -900,8 +920,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.7';
+const APP_VERSION = '0.5.8';
 const CHANGELOG = [
+  {
+    v: '0.5.8', date: '2026-11-29',
+    items: [
+      '图片改为 image block 直接进模型：电脑端会话里能看到原图',
+      '不再写临时文件、不再需要 Read 审批',
+      '手机端点击缩略图可全屏查看',
+    ],
+  },
   {
     v: '0.5.7', date: '2026-11-29',
     items: ['错误气泡改为居中的系统提示样式，紧跟失败消息下方'],
