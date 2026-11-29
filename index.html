@@ -69,11 +69,6 @@
     background:#fff;padding:11px 15px;font-size:16px;font-family:inherit;outline:none;
     resize:none;line-height:1.35;overflow-y:auto}
   footer textarea:focus{border-color:var(--accent-line)}
-  .verfoot{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);
-    font-size:8.5px;color:#CFC9BE;pointer-events:none;letter-spacing:.4px}
-  body.kbd .verfoot{display:none}
-  .verchip{margin-left:auto;flex:none;font-size:9.5px;color:var(--faint);
-    align-self:center;padding-left:4px;letter-spacing:.3px}
   .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
     color:#fff;font-size:17px;flex:none;font-weight:700}
   .send:disabled{opacity:.45}
@@ -217,7 +212,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.4 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.5 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -226,7 +221,6 @@
   <button class="setchip" id="chipModel">模型: Default</button>
   <button class="setchip" id="chipMode">模式: Manual</button>
   <button class="setchip" id="chipEffort">Effort: Auto</button>
-  <span class="verchip" id="verChip"></span>
 </div>
 
 <div class="setpanel" id="setPanel">
@@ -283,7 +277,6 @@
   <input type="file" id="fileInput" accept="image/*" hidden>
   <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
   <button class="send" id="sendBtn">↑</button>
-  <span class="verfoot" id="verFoot"></span>
 </footer>
 
 <div id="scrim"></div>
@@ -300,7 +293,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.4</button>
+    <button class="verbtn" id="logBtn">v0.6.5</button>
   </div>
 </aside>
 
@@ -1081,8 +1074,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.4';
+const APP_VERSION = '0.6.5';
 const CHANGELOG = [
+  {
+    v: '0.6.5', date: '2026-11-29',
+    items: [
+      '版本号只保留在顶部标题下方，点击可看更新日志',
+      '设置面板点空白处即可收起',
+    ],
+  },
   {
     v: '0.6.4', date: '2026-11-29',
     items: [
@@ -1415,9 +1415,20 @@ $('welcomeLog').addEventListener('click', (e) => {
   $('logModal').classList.remove('hidden');
 });
 $('setVer').textContent = '版本 v' + APP_VERSION;
-$('verChip').textContent = 'v' + APP_VERSION;
-$('verFoot').textContent = 'v' + APP_VERSION;
 if (!$('projPath').textContent) $('projPath').textContent = 'v' + APP_VERSION;
+$('projPath').style.cursor = 'pointer';
+$('projPath').addEventListener('click', () => {
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+
+// 点击设置面板以外的区域时收起
+document.addEventListener('click', (e) => {
+  const panel = $('setPanel');
+  if (!panel.classList.contains('open')) return;
+  if (panel.contains(e.target) || $('setBar').contains(e.target)) return;
+  panel.classList.remove('open');
+});
 $('setLogLink').addEventListener('click', (e) => {
   e.preventDefault();
   renderChangelog();
