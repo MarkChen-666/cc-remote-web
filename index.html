@@ -76,8 +76,9 @@
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
+  .errwrap{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0}
   .bubble-err{max-width:100%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
-    font-size:12px;line-height:1.55;padding:9px 13px;border-radius:12px;text-align:left}
+    font-size:12px;line-height:1.55;padding:8px 14px;border-radius:12px;text-align:center}
 
   #scrim{position:fixed;inset:0;background:rgba(28,24,18,.3);z-index:40;display:none}
   #drawer{position:fixed;top:0;bottom:0;left:0;width:min(308px,82vw);background:#FBFAF7;z-index:50;
@@ -184,7 +185,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.6 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.7 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -259,7 +260,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.6</button>
+    <button class="verbtn" id="logBtn">v0.5.7</button>
   </div>
 </aside>
 
@@ -508,7 +509,7 @@ async function send() {
 
 function renderOneMessage(m, img) {
   if (m.role === 'error') {
-    const wrap = el('div', 'ubwrap');
+    const wrap = el('div', 'errwrap');
     wrap.appendChild(el('div', 'bubble-err', '⚠ ' + (m.content || '未知错误')));
     if (m.sent_at) wrap.appendChild(el('div', 'ubtime', fmtTime(m.sent_at)));
     chat.appendChild(wrap);
@@ -899,8 +900,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.6';
+const APP_VERSION = '0.5.7';
 const CHANGELOG = [
+  {
+    v: '0.5.7', date: '2026-11-29',
+    items: ['错误气泡改为居中的系统提示样式，紧跟失败消息下方'],
+  },
   {
     v: '0.5.6', date: '2026-11-29',
     items: [
