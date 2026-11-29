@@ -214,7 +214,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.7.0 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.7.1 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -296,7 +296,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.7.0</button>
+    <button class="verbtn" id="logBtn">v0.7.1</button>
   </div>
 </aside>
 
@@ -1087,8 +1087,8 @@ $('fileInput').addEventListener('change', async (e) => {
       $('imgThumb').style.display = 'block';
       $('fileChip').style.display = 'none';
     } else {
-      if (file.size > 4 * 1024 * 1024) {
-        addCost('文件超过 4MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
+      if (file.size > 6 * 1024 * 1024) {
+        addCost('文件超过 6MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
         return;
       }
       const dataUrl = await readAsDataURL(file);
@@ -1125,8 +1125,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.7.1';
 const CHANGELOG = [
+  {
+    v: '0.7.1', date: '2026-11-29',
+    items: ['上传文件大小上限 4MB → 6MB'],
+  },
   {
     v: '0.7.0', date: '2026-11-29',
     items: [
