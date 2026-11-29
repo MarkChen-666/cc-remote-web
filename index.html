@@ -168,7 +168,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.0 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.1 更新日志</a></div>
 </main>
 
 <div class="setbar" id="setBar">
@@ -226,7 +226,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.0</button>
+    <button class="verbtn" id="logBtn">v0.5.1</button>
   </div>
 </aside>
 
@@ -347,6 +347,12 @@ function handleEvent(ev) {
   } else if (p.type === 'tool_use') {
     addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
   } else if (p.type === 'result') {
+    // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
+    if (p.session_id && p.session_id !== state.sessionId) {
+      state.sessionId = p.session_id;
+      if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
+      refreshSession();
+    }
     addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
   } else if (p.type === 'error') {
     addCost('错误：' + (p.message || '未知'));
@@ -376,8 +382,12 @@ async function send() {
     });
     currentCommandId = cmdId;
     if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
-    // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新
+    // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新。
+    // 注意：事件轮询结束时不能停掉它——新会话的 session_id 可能还没写入，停掉就再也不会刷新了。
+    let sidTries = 0;
     const sidPoll = setInterval(async () => {
+      sidTries += 1;
+      if (sidTries > 150) { clearInterval(sidPoll); return; } // 5 分钟上限
       try {
         const rows = await rpc('cc_get_command', { p_command: cmdId });
         if (rows && rows[0] && rows[0].session_id) {
@@ -398,10 +408,10 @@ async function send() {
       for (const e of evs || []) handleEvent(e);
       offset += (evs || []).length;
       if ((evs || []).some((e) => e.type === 'result' || e.type === 'error')) break;
-      if (Date.now() - started > 30000) break; // 轮询超时，交给会话刷新兜底
+      if (Date.now() - started > 60000) break; // 轮询超时，交给会话刷新兜底
       await sleep(400);
     }
-    clearInterval(sidPoll);
+    if (state.sessionId) clearInterval(sidPoll);
     const rows = await rpc('cc_get_command', { p_command: cmdId });
     if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
   } catch (err) {
@@ -644,8 +654,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 const CHANGELOG = [
+  {
+    v: '0.5.1', date: '2026-11-29',
+    items: [
+      '修复新会话发送后不自动刷新：session_id 从 result 事件即时取用',
+      '事件轮询超时 30→60 秒；session_id 轮询延长到 5 分钟',
+      '修复同步偶发崩溃导致部分会话不同步',
+    ],
+  },
   {
     v: '0.5.0', date: '2026-11-29',
     items: ['审批机制：Claude 调用工具前手机弹审批卡片（允许/拒绝）', '审批超时 90 秒自动拒绝'],
