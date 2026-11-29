@@ -182,7 +182,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.3 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.4 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -257,7 +257,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.3</button>
+    <button class="verbtn" id="logBtn">v0.5.4</button>
   </div>
 </aside>
 
@@ -403,10 +403,13 @@ function handleEvent(ev) {
     addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
   } else if (p.type === 'result') {
     // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
-    if (p.session_id && p.session_id !== state.sessionId) {
-      state.sessionId = p.session_id;
-      if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
-      refreshSession();
+    if (p.session_id) {
+      if (p.session_id !== state.sessionId) {
+        state.sessionId = p.session_id;
+        if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
+        refreshSession();
+      }
+      flushImageCache(p.session_id);
     }
     addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
   } else if (p.type === 'error') {
@@ -446,6 +449,7 @@ async function send() {
     }
     if (img) {
       PENDING_IMAGE = null;
+      PENDING_CACHE_IMG = img; // 等 session_id 拿到后写入本地缓存
       $('imgThumb').src = '';
       $('imgPreview').style.display = 'none';
     }
@@ -461,6 +465,7 @@ async function send() {
         const rows = await rpc('cc_get_command', { p_command: cmdId });
         if (rows && rows[0] && rows[0].session_id) {
           state.sessionId = rows[0].session_id;
+          flushImageCache(state.sessionId);
           clearInterval(sidPoll);
           if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
           refreshSession();
@@ -496,9 +501,9 @@ async function send() {
   }
 }
 
-function renderOneMessage(m) {
+function renderOneMessage(m, img) {
   if (m.role === 'user') {
-    addUserBubble(m.content || '(非文本消息)', m.sent_at);
+    addUserBubble(m.content || '(非文本消息)', m.sent_at, img);
   } else {
     if (m.tool_name) addToolCard(m.tool_name, '');
     if (m.content) {
@@ -525,9 +530,46 @@ function renderMessages(msgs) {
     chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
     return;
   }
-  for (const m of msgs) renderOneMessage(m);
+  // 本地缓存的图片按顺序对齐最近的 [图片] 消息
+  const imgs = cachedImages(state.sessionId);
+  const imgIdx = [];
+  msgs.forEach((m, i) => { if (m.role === 'user' && m.content === '[图片]') imgIdx.push(i); });
+  const imgMap = {};
+  const n = Math.min(imgs.length, imgIdx.length);
+  for (let k = 0; k < n; k++) {
+    imgMap[imgIdx[imgIdx.length - 1 - k]] = imgs[imgs.length - 1 - k];
+  }
+  msgs.forEach((m, i) => renderOneMessage(m, imgMap[i]));
   renderedCount = msgs.length;
   chat.scrollTop = chat.scrollHeight;
+}
+
+let PENDING_CACHE_IMG = null;
+
+function flushImageCache(sid) {
+  if (!PENDING_CACHE_IMG || !sid) return;
+  cacheImage(sid, PENDING_CACHE_IMG);
+  PENDING_CACHE_IMG = null;
+}
+
+function cacheImage(sid, img) {
+  if (!sid || !img) return;
+  try {
+    let c = JSON.parse(localStorage.getItem('cc_last_imgs') || 'null');
+    if (!c || c.sid !== sid) c = { sid, list: [] };
+    c.list.push(img);
+    c.list = c.list.slice(-5);
+    localStorage.setItem('cc_last_imgs', JSON.stringify(c));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedImages(sid) {
+  try {
+    const c = JSON.parse(localStorage.getItem('cc_last_imgs') || 'null');
+    return c && c.sid === sid ? c.list : [];
+  } catch (e) {
+    return [];
+  }
 }
 
 let currentCommandId = null;
@@ -773,8 +815,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.3';
+const APP_VERSION = '0.5.4';
 const CHANGELOG = [
+  {
+    v: '0.5.4', date: '2026-11-29',
+    items: [
+      '修复手机端图片消息发送后消失：保留 [图片] 占位',
+      '本地缓存最近 5 张图片，刷新会话后仍能显示',
+    ],
+  },
   {
     v: '0.5.3', date: '2026-11-29',
     items: [
