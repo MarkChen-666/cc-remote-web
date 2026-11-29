@@ -76,6 +76,8 @@
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
+  .bubble-err{max-width:86%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
+    font-size:12.5px;line-height:1.55;padding:9px 13px;border-radius:12px;text-align:center}
 
   #scrim{position:fixed;inset:0;background:rgba(28,24,18,.3);z-index:40;display:none}
   #drawer{position:fixed;top:0;bottom:0;left:0;width:min(308px,82vw);background:#FBFAF7;z-index:50;
@@ -182,7 +184,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.4 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.5 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -257,7 +259,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.4</button>
+    <button class="verbtn" id="logBtn">v0.5.5</button>
   </div>
 </aside>
 
@@ -413,7 +415,7 @@ function handleEvent(ev) {
     }
     addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
   } else if (p.type === 'error') {
-    addCost('错误：' + (p.message || '未知'));
+    showError(p.message || '未知错误');
   }
 }
 
@@ -489,8 +491,9 @@ async function send() {
     const rows = await rpc('cc_get_command', { p_command: cmdId });
     if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
   } catch (err) {
-    txtEl.textContent = txtEl.textContent || '发送失败：' + err.message;
-    addCost('发送失败：' + err.message);
+    const shell = txtEl.parentElement;
+    if (shell && !txtEl.textContent) shell.remove(); // 去掉空的 Claude 气泡
+    showError('发送失败：' + err.message);
   } finally {
     state.busy = false;
     $('sendBtn').disabled = false;
@@ -502,6 +505,13 @@ async function send() {
 }
 
 function renderOneMessage(m, img) {
+  if (m.role === 'error') {
+    const wrap = el('div', 'ubwrap');
+    wrap.appendChild(el('div', 'bubble-err', '⚠ ' + (m.content || '未知错误')));
+    if (m.sent_at) wrap.appendChild(el('div', 'ubtime', fmtTime(m.sent_at)));
+    chat.appendChild(wrap);
+    return;
+  }
   if (m.role === 'user') {
     addUserBubble(m.content || '(非文本消息)', m.sent_at, img);
   } else {
@@ -526,7 +536,8 @@ let refreshTimer = null;
 function renderMessages(msgs) {
   chat.innerHTML = '';
   renderedCount = 0;
-  if (!msgs || !msgs.length) {
+  const errs = cachedErrors(state.sessionId);
+  if ((!msgs || !msgs.length) && !errs.length) {
     chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
     return;
   }
@@ -539,12 +550,44 @@ function renderMessages(msgs) {
   for (let k = 0; k < n; k++) {
     imgMap[imgIdx[imgIdx.length - 1 - k]] = imgs[imgs.length - 1 - k];
   }
-  msgs.forEach((m, i) => renderOneMessage(m, imgMap[i]));
-  renderedCount = msgs.length;
+  // 本地缓存的错误按时间并入消息流
+  const all = msgs
+    .map((m, i) => ({ m, img: imgMap[i] }))
+    .concat(errs.map((e) => ({ m: { role: 'error', content: e.text, sent_at: e.ts }, img: null })))
+    .sort((a, b) => new Date(a.m.sent_at || 0) - new Date(b.m.sent_at || 0));
+  for (const x of all) renderOneMessage(x.m, x.img);
+  renderedCount = all.length;
   chat.scrollTop = chat.scrollHeight;
 }
 
 let PENDING_CACHE_IMG = null;
+
+function cacheError(sid, text) {
+  if (!text) return;
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_errors') || '{}');
+    const key = sid || '_global';
+    const list = all[key] || [];
+    list.push({ ts: new Date().toISOString(), text: String(text) });
+    all[key] = list.slice(-20);
+    localStorage.setItem('cc_errors', JSON.stringify(all));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedErrors(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_errors') || '{}');
+    return all[sid || '_global'] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function showError(text) {
+  cacheError(state.sessionId, text);
+  renderOneMessage({ role: 'error', content: text, sent_at: new Date().toISOString() }, null);
+  chat.scrollTop = chat.scrollHeight;
+}
 
 function flushImageCache(sid) {
   if (!PENDING_CACHE_IMG || !sid) return;
@@ -815,8 +858,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.4';
+const APP_VERSION = '0.5.5';
 const CHANGELOG = [
+  {
+    v: '0.5.5', date: '2026-11-29',
+    items: [
+      '错误提示改为红色气泡，并按会话保留在对话历史里',
+      '修复 worker 被大量 system 事件卡死（不再上传系统事件）',
+    ],
+  },
   {
     v: '0.5.4', date: '2026-11-29',
     items: [
