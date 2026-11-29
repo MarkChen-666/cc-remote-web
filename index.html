@@ -20,7 +20,7 @@
     background:var(--bg);color:var(--ink);
     font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
     display:flex;flex-direction:column;overflow:hidden;
-    height:var(--vh,100%);
+    position:fixed;inset:0;
     padding-top:env(safe-area-inset-top);
   }
   header{
@@ -170,6 +170,8 @@
   .setnote{font-size:10.5px;color:var(--accent-deep);margin-top:5px;line-height:1.45;min-height:14px}
   .switchrow{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;color:var(--muted);line-height:1.45}
   .switchrow input{width:19px;height:19px;margin:1px 0 0;accent-color:var(--accent);flex:none}
+  .setrow{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--faint);
+    padding-top:10px;border-top:1px solid var(--line)}
   .loglink{color:var(--accent-deep);text-decoration:none;font-weight:600}
 
   #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
@@ -208,7 +210,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.2 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.3 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -256,6 +258,12 @@
       <span>开启后每条指令都会尝试启用 ultracode；耗时与 token 明显增加，模型不支持时自动忽略。<br>仅影响手机下发的指令，不回写电脑设置。</span>
     </label>
   </div>
+  <div class="setgroup">
+    <div class="setrow">
+      <span id="setVer">版本</span>
+      <a class="loglink" id="setLogLink">更新日志</a>
+    </div>
+  </div>
 </div>
 
 <div class="imgpre" id="imgPreview" style="display:none">
@@ -283,7 +291,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.2</button>
+    <button class="verbtn" id="logBtn">v0.6.3</button>
   </div>
 </aside>
 
@@ -318,12 +326,11 @@
 <script>
 marked.setOptions({ breaks: true, gfm: true });
 
-// iOS 键盘：用 visualViewport 的实际高度驱动 body，键盘弹出时不再留大片空白
+// iOS 键盘：body 已固定定位，键盘只影响 visualViewport；这里只标记键盘状态，去掉输入区底部多余留白
 (function () {
   const vv = window.visualViewport;
   if (!vv) return;
   const sync = () => {
-    document.documentElement.style.setProperty('--vh', vv.height + 'px');
     document.body.classList.toggle('kbd', window.innerHeight - vv.height > 120);
   };
   vv.addEventListener('resize', sync);
@@ -1057,8 +1064,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.2';
+const APP_VERSION = '0.6.3';
 const CHANGELOG = [
+  {
+    v: '0.6.3', date: '2026-11-29',
+    items: [
+      '键盘弹出布局改用固定定位，修复页面错位与空白',
+      '设置面板新增版本号与更新日志入口（恢复会话后也能找到）',
+    ],
+  },
   {
     v: '0.6.2', date: '2026-11-29',
     items: [
@@ -1370,6 +1384,12 @@ $('setUltra').addEventListener('change', (e) => {
   updateChips();
 });
 $('welcomeLog').addEventListener('click', (e) => {
+  e.preventDefault();
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+$('setVer').textContent = '版本 v' + APP_VERSION;
+$('setLogLink').addEventListener('click', (e) => {
   e.preventDefault();
   renderChangelog();
   $('logModal').classList.remove('hidden');
