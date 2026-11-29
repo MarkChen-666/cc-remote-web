@@ -1,4 +1,4 @@
-const CACHE = 'cc-remote-v4';
+const CACHE = 'cc-remote-v5';
 const ASSETS = ['./manifest.json', './icon.svg', './marked.min.js'];
 
 self.addEventListener('install', (event) => {
@@ -21,10 +21,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  // HTML 与导航请求：强制网络，确保每次打开都是最新版
+  // HTML 与导航请求：带时间戳请求，绕过 GitHub Pages CDN 的 10 分钟缓存
   if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
+    const bust = url.href + (url.search ? '&' : '?') + '_=' + Date.now();
     event.respondWith(
-      fetch(req, { cache: 'no-store' }).catch(() => caches.match('./index.html'))
+      fetch(bust, { cache: 'no-store' }).catch(() => caches.match('./index.html'))
     );
     return;
   }

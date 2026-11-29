@@ -218,7 +218,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.7.7 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.7.8 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -300,7 +300,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.7.7</button>
+    <button class="verbtn" id="logBtn">v0.7.8</button>
   </div>
 </aside>
 
@@ -1129,8 +1129,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.7.7';
+const APP_VERSION = '0.7.8';
 const CHANGELOG = [
+  {
+    v: '0.7.8', date: '2026-11-29',
+    items: [
+      '更新加速：HTML 请求加时间戳，绕过 GitHub CDN 的 10 分钟缓存',
+      'Service Worker 随版本号更新，推送后打开即是新版',
+    ],
+  },
   {
     v: '0.7.7', date: '2026-11-29',
     items: ['正文字距进一步收紧：行高 1.52→1.42，段落/列表间距再压缩'],
@@ -1579,7 +1586,7 @@ if ('serviceWorker' in navigator) {
     refreshing = true;
     location.reload();
   });
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=' + APP_VERSION).catch(() => {});
 }
 
 (async function boot() {
