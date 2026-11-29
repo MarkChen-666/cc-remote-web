@@ -188,7 +188,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.8 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.9 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -263,7 +263,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.8</button>
+    <button class="verbtn" id="logBtn">v0.5.9</button>
   </div>
 </aside>
 
@@ -425,7 +425,6 @@ function handleEvent(ev) {
   } else if (p.type === 'tool_use') {
     addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
   } else if (p.type === 'result') {
-    LAST_SEND = null; // 成功，不记录为失败发送
     // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
     if (p.session_id) {
       if (p.session_id !== state.sessionId) {
@@ -435,6 +434,7 @@ function handleEvent(ev) {
       }
       flushImageCache(p.session_id);
     }
+    LAST_SEND = null; // 成功，不记录为失败发送
     addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
   } else if (p.type === 'error') {
     handleSendError(p.message || '未知错误');
@@ -564,14 +564,19 @@ function renderMessages(msgs) {
     chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
     return;
   }
-  // 本地缓存的图片按顺序对齐最近的 [图片] 消息
+  // 本地缓存的图片从末尾往前对齐用户消息（按发送时的文本匹配，纯图消息任意匹配）
   const imgs = cachedImages(state.sessionId);
-  const imgIdx = [];
-  msgs.forEach((m, i) => { if (m.role === 'user' && m.content === '[图片]') imgIdx.push(i); });
   const imgMap = {};
-  const n = Math.min(imgs.length, imgIdx.length);
-  for (let k = 0; k < n; k++) {
-    imgMap[imgIdx[imgIdx.length - 1 - k]] = imgs[imgs.length - 1 - k];
+  let ci = imgs.length - 1;
+  for (let i = msgs.length - 1; i >= 0 && ci >= 0; i--) {
+    const m = msgs[i];
+    if (m.role !== 'user') continue;
+    const raw = imgs[ci];
+    const c = typeof raw === 'string' ? { text: '', img: raw } : raw;
+    if (!c.text || m.content === c.text || m.content === '[图片]') {
+      imgMap[i] = c.img;
+      ci -= 1;
+    }
   }
   // 本地缓存的错误 / 发送失败记录按时间并入消息流
   const fails = cachedFailed(state.sessionId);
@@ -653,16 +658,16 @@ function handleSendError(text) {
 
 function flushImageCache(sid) {
   if (!PENDING_CACHE_IMG || !sid) return;
-  cacheImage(sid, PENDING_CACHE_IMG);
+  cacheImage(sid, PENDING_CACHE_IMG, LAST_SEND ? LAST_SEND.text : '');
   PENDING_CACHE_IMG = null;
 }
 
-function cacheImage(sid, img) {
+function cacheImage(sid, img, text) {
   if (!sid || !img) return;
   try {
     let c = JSON.parse(localStorage.getItem('cc_last_imgs') || 'null');
     if (!c || c.sid !== sid) c = { sid, list: [] };
-    c.list.push(img);
+    c.list.push({ text: text || '', img });
     c.list = c.list.slice(-5);
     localStorage.setItem('cc_last_imgs', JSON.stringify(c));
   } catch (e) { /* 忽略 */ }
@@ -920,8 +925,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.8';
+const APP_VERSION = '0.5.9';
 const CHANGELOG = [
+  {
+    v: '0.5.9', date: '2026-11-29',
+    items: [
+      '图片 base64 改用临时文件传参，修复 WinError 206（文件名或扩展名太长）',
+      '电脑端发的图片在手机历史里显示为 [图片] 占位',
+      '修复带文字图片消息刷新后缩略图丢失（按文本对齐缓存）',
+    ],
+  },
   {
     v: '0.5.8', date: '2026-11-29',
     items: [
