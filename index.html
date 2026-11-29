@@ -15,11 +15,12 @@
     --line:#E7E3DA;--accent:#D97757;--accent-deep:#B85F3E;--accent-soft:#FCF1EB;
     --accent-line:#EDD3C5;--green:#3E8E62;
   }
-  html,body{height:100%}
+  html{height:100%;background:var(--bg)}
   body{
     background:var(--bg);color:var(--ink);
     font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
     display:flex;flex-direction:column;overflow:hidden;
+    height:var(--vh,100%);
     padding-top:env(safe-area-inset-top);
   }
   header{
@@ -62,6 +63,7 @@
     padding-bottom:calc(10px + env(safe-area-inset-bottom));
     background:rgba(250,249,245,.96);border-top:1px solid var(--line);
   }
+  body.kbd footer{padding-bottom:10px}
   footer input{flex:1;height:42px;border-radius:21px;border:1px solid var(--line);
     background:#fff;padding:0 15px;font-size:16px;font-family:inherit;outline:none}
   footer input:focus{border-color:var(--accent-line)}
@@ -206,7 +208,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.1 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.2 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -281,7 +283,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.1</button>
+    <button class="verbtn" id="logBtn">v0.6.2</button>
   </div>
 </aside>
 
@@ -315,6 +317,19 @@
 <script src="marked.min.js"></script>
 <script>
 marked.setOptions({ breaks: true, gfm: true });
+
+// iOS 键盘：用 visualViewport 的实际高度驱动 body，键盘弹出时不再留大片空白
+(function () {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const sync = () => {
+    document.documentElement.style.setProperty('--vh', vv.height + 'px');
+    document.body.classList.toggle('kbd', window.innerHeight - vv.height > 120);
+  };
+  vv.addEventListener('resize', sync);
+  window.addEventListener('orientationchange', sync);
+  sync();
+})();
 const CFG = { url: 'https://increasing-hornet-d8dbu867cb4db5.api.tcloudbasegateway.com/v1/rdb/rest', key: 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImExMzI4MmY4LThmMDktNDA4Ny1hNDhhLTMyMDllYzI1NzQwOCJ9.eyJpc3MiOiJodHRwczovL2luY3JlYXNpbmctaG9ybmV0LWQ4ZGJ1ODY3Y2I0ZGI1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsImV4cCI6NDA5OTU1MjcxMCwiaWF0IjoxNzk1ODY5NTEwLCJub25jZSI6IkpTZlh1MVZfVHppbHZLbUFMZWxCclEiLCJhdF9oYXNoIjoiSlNmWHUxVl9UemlsdkttQUxlbEJyUSIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.UZuiMjeJVz5ItKZecSs_YjWcyTHnDc4MQUMLSw9LPAW1T5JVzPAlFXv2-xyn8yOl7uyAvZPKT4lWKhaQW5eVbwtzlwxNBqZoZT71bUz4eDK9tZXmz4kejAds0yJMNZ224b7MrXBljuI5RCw9nGYfUoeOxUKWdHoun9DEQAqxIAB4kvGnlh2Qp0r2-9SOn37Uo38gPR31t2z0jnOfm9OXV5yrBX1RRFlkzN0r-LP5Ub5RoYbgSwlE8OF6ep4EY_Yuo3zXcyu37jd1K7P3xYjcOGkHJ2rgJi0UCIWiYw_xDTME4Ya81tN1u6COCm2eGpT-daUdairtWqkc76Lt1e2grQ' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
 const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
@@ -1042,8 +1057,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.1';
+const APP_VERSION = '0.6.2';
 const CHANGELOG = [
+  {
+    v: '0.6.2', date: '2026-11-29',
+    items: [
+      '修复键盘弹出时输入区上方大片空白（visualViewport 驱动布局高度）',
+      '顶部背景色延伸到底（html 背景补齐）',
+    ],
+  },
   {
     v: '0.6.1', date: '2026-11-29',
     items: [
