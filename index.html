@@ -95,9 +95,14 @@
     color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
   .dlist{flex:1;overflow-y:auto;padding:6px 10px 0}
   .dgroup{font-size:10.5px;font-weight:650;color:var(--faint);letter-spacing:.9px;padding:12px 8px 6px}
-  .sess{display:flex;align-items:flex-start;gap:9px;padding:10px 8px;border-radius:11px;border:none;background:none;width:100%;text-align:left}
+  .sess{display:flex;align-items:flex-start;gap:9px;padding:10px 8px;border-radius:11px;border:none;background:none;width:100%;text-align:left;position:relative;padding-right:30px}
   .sess:active{background:#F3EFE7}
   .sess.active{background:#F3EFE7}
+  .sedit{position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--faint);padding:8px 5px}
+  .archhead{display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+  .archhead .arrow{display:inline-block;transition:transform .15s;font-size:9px}
+  .archhead.closed .arrow{transform:rotate(-90deg)}
+  .archlist.closed{display:none}
   .sdot{width:6px;height:6px;border-radius:50%;margin-top:6px;flex:none;background:#CFC9BE}
   .sdot.live{background:var(--green);box-shadow:0 0 0 3px rgba(62,142,98,.15)}
   .stitle{font-size:13px;font-weight:600;color:#2C2925;line-height:1.35;
@@ -175,6 +180,19 @@
   #pinBtn{width:250px;height:46px;border-radius:14px;border:none;background:var(--accent);
     color:#fff;font-size:15px;font-weight:600}
   #pinErr{color:var(--accent-deep);font-size:12.5px;min-height:18px}
+
+  #renameModal{position:fixed;inset:0;background:rgba(28,24,18,.35);z-index:110;display:flex;
+    align-items:center;justify-content:center;padding:24px}
+  #renameModal.hidden{display:none}
+  #renameBox{background:var(--bg);border-radius:16px;padding:18px;width:100%;max-width:320px;
+    display:flex;flex-direction:column;gap:11px}
+  #renameBox .rh{font-size:15px;font-weight:650}
+  #renameInput{height:42px;border-radius:11px;border:1px solid var(--line);padding:0 12px;
+    font-size:15px;font-family:inherit;outline:none;background:#fff}
+  .rrow{display:flex;gap:8px;justify-content:flex-end}
+  .rrow button{padding:8px 16px;border-radius:10px;font-size:13px;font-family:inherit;
+    border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .rrow .rok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 </style>
 </head>
 <body>
@@ -188,7 +206,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.9 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.0 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -263,7 +281,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.9</button>
+    <button class="verbtn" id="logBtn">v0.6.0</button>
   </div>
 </aside>
 
@@ -281,6 +299,17 @@
   <input id="pinInput" type="password" placeholder="12 位 PIN" autocomplete="off">
   <button id="pinBtn">进入</button>
   <div id="pinErr"></div>
+</div>
+
+<div id="renameModal" class="hidden">
+  <div id="renameBox">
+    <div class="rh">重命名会话</div>
+    <input id="renameInput" type="text" placeholder="输入新名称，留空恢复自动标题">
+    <div class="rrow">
+      <button id="renameCancel">取消</button>
+      <button class="rok" id="renameOk">确定</button>
+    </div>
+  </div>
 </div>
 
 <script src="marked.min.js"></script>
@@ -768,6 +797,20 @@ async function openSession(s) {
   refreshTimer = setInterval(refreshSession, 3000);
 }
 
+function sessionBtn(s) {
+  const btn = el('button', 'sess' + (s.id === state.sessionId ? ' active' : ''));
+  const dot = el('span', 'sdot' + (s.id === state.sessionId ? ' live' : ''));
+  const body = el('div');
+  body.append(el('div', 'stitle', s.title || '(无标题)'));
+  const t = new Date(s.mtime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  body.append(el('div', 'smeta', `${t} · ${(s.size / 1024).toFixed(0)}KB`));
+  const edit = el('span', 'sedit', '✎');
+  edit.addEventListener('click', (e) => { e.stopPropagation(); openRename(s); });
+  btn.append(dot, body, edit);
+  btn.addEventListener('click', () => openSession(s));
+  return btn;
+}
+
 async function loadSessions() {
   try {
     const rows = await rpc('cc_list_sessions');
@@ -778,8 +821,10 @@ async function loadSessions() {
       list.appendChild(el('div', 'dgroup', '暂无会话（电脑端会定期同步）'));
       return;
     }
+    const active = rows.filter((s) => !s.archived);
+    const archived = rows.filter((s) => s.archived);
     const groups = {};
-    for (const s of rows) {
+    for (const s of active) {
       const d = new Date(s.mtime);
       const key = d.toDateString() === new Date().toDateString()
         ? '今天' : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
@@ -787,20 +832,51 @@ async function loadSessions() {
     }
     for (const [k, arr] of Object.entries(groups)) {
       list.appendChild(el('div', 'dgroup', k));
-      for (const s of arr) {
-        const btn = el('button', 'sess' + (s.id === state.sessionId ? ' active' : ''));
-        const dot = el('span', 'sdot' + (s.id === state.sessionId ? ' live' : ''));
-        const body = el('div');
-        body.append(el('div', 'stitle', s.title || '(无标题)'));
-        const t = new Date(s.mtime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-        body.append(el('div', 'smeta', `${t} · ${(s.size / 1024).toFixed(0)}KB`));
-        btn.append(dot, body);
-        btn.addEventListener('click', () => openSession(s));
-        list.appendChild(btn);
+      for (const s of arr) list.appendChild(sessionBtn(s));
+    }
+    if (archived.length) {
+      const head = el('div', 'dgroup archhead');
+      head.append(el('span', 'arrow', '▾'), document.createTextNode(`已归档 · ${archived.length}`));
+      const box = el('div', 'archlist');
+      for (const s of archived) box.appendChild(sessionBtn(s));
+      if (localStorage.getItem('cc_arch_closed') === '1') {
+        head.classList.add('closed');
+        box.classList.add('closed');
       }
+      head.addEventListener('click', () => {
+        head.classList.toggle('closed');
+        box.classList.toggle('closed');
+        localStorage.setItem('cc_arch_closed', head.classList.contains('closed') ? '1' : '0');
+      });
+      list.append(head, box);
     }
   } catch (err) {
     $('dList').textContent = '加载失败：' + err.message;
+  }
+}
+
+let RENAME_TARGET = null;
+
+function openRename(s) {
+  RENAME_TARGET = s;
+  $('renameInput').value = s.title && s.title !== '(无标题)' ? s.title : '';
+  $('renameModal').classList.remove('hidden');
+  setTimeout(() => $('renameInput').focus(), 60);
+}
+
+async function doRename() {
+  const s = RENAME_TARGET;
+  if (!s) return;
+  const title = $('renameInput').value.trim();
+  try {
+    await rpc('cc_rename_session', { p_session: s.id, p_title: title });
+    $('renameModal').classList.add('hidden');
+    RENAME_TARGET = null;
+    if (title && state.sessionId === s.id) $('projName').textContent = title;
+    loadSessions();
+  } catch (err) {
+    $('renameInput').value = '';
+    $('renameInput').placeholder = '重命名失败：云端可能还没执行归档/重命名 SQL';
   }
 }
 
@@ -861,6 +937,19 @@ async function tryPin(pin) {
     return false;
   }
 }
+
+$('renameOk').addEventListener('click', doRename);
+$('renameCancel').addEventListener('click', () => {
+  $('renameModal').classList.add('hidden');
+  RENAME_TARGET = null;
+});
+$('renameModal').addEventListener('click', (e) => {
+  if (e.target === $('renameModal')) {
+    $('renameModal').classList.add('hidden');
+    RENAME_TARGET = null;
+  }
+});
+$('renameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doRename(); });
 
 $('pinBtn').addEventListener('click', () => {
   const v = $('pinInput').value.trim();
@@ -925,8 +1014,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.9';
+const APP_VERSION = '0.6.0';
 const CHANGELOG = [
+  {
+    v: '0.6.0', date: '2026-11-29',
+    items: [
+      '会话列表新增「已归档」分区（与电脑端一致，可折叠）',
+      '手机端可重命名会话（✎ 按钮），电脑端同步生效',
+      '重命名留空可恢复自动标题',
+    ],
+  },
   {
     v: '0.5.9', date: '2026-11-29',
     items: [
