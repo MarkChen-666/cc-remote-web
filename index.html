@@ -214,7 +214,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.8 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.9 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -296,7 +296,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.8</button>
+    <button class="verbtn" id="logBtn">v0.6.9</button>
   </div>
 </aside>
 
@@ -1125,8 +1125,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.8';
+const APP_VERSION = '0.6.9';
 const CHANGELOG = [
+  {
+    v: '0.6.9', date: '2026-11-29',
+    items: [
+      '连续多个「[图片]」占位合并显示为一个',
+      'daemon 每小时清理超过 24 小时的临时上传文件',
+    ],
+  },
   {
     v: '0.6.8', date: '2026-11-29',
     items: [
