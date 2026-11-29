@@ -68,6 +68,14 @@
   .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
     color:#fff;font-size:17px;flex:none;font-weight:700}
   .send:disabled{opacity:.45}
+  .attach{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;
+    color:var(--muted);font-size:19px;line-height:1;flex:none;font-family:inherit}
+  .attach:active{background:#F3EFE7}
+  .imgpre{flex:none;display:flex;align-items:center;gap:9px;padding:8px 14px 0;background:var(--bg)}
+  .imgpre img{height:48px;border-radius:9px;border:1px solid var(--line);display:block}
+  .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
+    line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
+  .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
 
   #scrim{position:fixed;inset:0;background:rgba(28,24,18,.3);z-index:40;display:none}
   #drawer{position:fixed;top:0;bottom:0;left:0;width:min(308px,82vw);background:#FBFAF7;z-index:50;
@@ -174,7 +182,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.2 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.3 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -224,7 +232,13 @@
   </div>
 </div>
 
+<div class="imgpre" id="imgPreview" style="display:none">
+  <img id="imgThumb" alt="待发送图片">
+  <button id="imgClear" aria-label="移除图片">×</button>
+</div>
 <footer>
+  <button class="attach" id="attachBtn" aria-label="发送图片">＋</button>
+  <input type="file" id="fileInput" accept="image/*" hidden>
   <input id="input" placeholder="说点什么…" enterkeyhint="send">
   <button class="send" id="sendBtn">↑</button>
 </footer>
@@ -243,7 +257,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.2</button>
+    <button class="verbtn" id="logBtn">v0.5.3</button>
   </div>
 </aside>
 
@@ -314,8 +328,8 @@ function el(tag, cls, text) {
   return n;
 }
 
-function addUser(text) {
-  addUserBubble(text, new Date().toISOString());
+function addUser(text, img) {
+  addUserBubble(text, new Date().toISOString(), img);
   chat.scrollTop = chat.scrollHeight;
 }
 
@@ -328,9 +342,16 @@ function fmtTime(ts) {
   });
 }
 
-function addUserBubble(text, ts) {
+function addUserBubble(text, ts, img) {
   const wrap = el('div', 'ubwrap');
-  wrap.appendChild(el('div', 'bubble-user', text));
+  const bubble = el('div', 'bubble-user', text);
+  if (img) {
+    const im = document.createElement('img');
+    im.src = img;
+    im.className = 'ubimg';
+    bubble.appendChild(im);
+  }
+  wrap.appendChild(bubble);
   if (ts) wrap.appendChild(el('div', 'ubtime', fmtTime(ts)));
   chat.appendChild(wrap);
 }
@@ -396,11 +417,12 @@ function handleEvent(ev) {
 async function send() {
   const input = $('input');
   const prompt = input.value.trim();
-  if (!prompt || state.busy) return;
+  if ((!prompt && !PENDING_IMAGE) || state.busy) return;
   state.busy = true;
   $('sendBtn').disabled = true;
   input.value = '';
-  addUser(prompt);
+  const img = PENDING_IMAGE;
+  addUser(prompt || '[图片]', img);
   const txtEl = addAssistantShell();
   // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
   if (state.sessionId && !refreshTimer) {
@@ -416,10 +438,16 @@ async function send() {
     };
     let cmdId;
     try {
-      cmdId = await rpc('cc_send', { ...sendArgs, p_ultracode: !!SETTINGS.ultracode });
+      cmdId = await rpc('cc_send', { ...sendArgs, p_ultracode: !!SETTINGS.ultracode, p_image: img || null });
     } catch (e) {
-      // 云端还没执行设置 SQL（旧版 cc_send 无 p_ultracode 参数）时回退
+      // 云端还没执行设置/图片 SQL（旧版 cc_send 无新参数）时回退；带图片时不静默丢弃
+      if (img) throw new Error('图片发送失败：云端可能还没执行 cloudbase-image.sql');
       cmdId = await rpc('cc_send', sendArgs);
+    }
+    if (img) {
+      PENDING_IMAGE = null;
+      $('imgThumb').src = '';
+      $('imgPreview').style.display = 'none';
     }
     currentCommandId = cmdId;
     if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
@@ -694,13 +722,66 @@ $('scrim').addEventListener('click', closeDrawer);
 $('newBtn').addEventListener('click', newSession);
 $('dNew').addEventListener('click', newSession);
 $('sendBtn').addEventListener('click', send);
+
+// ---- 图片上传（压缩后随指令发送） ----
+let PENDING_IMAGE = null;
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1280;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.75));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片读取失败'));
+    };
+    img.src = url;
+  });
+}
+
+$('attachBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    PENDING_IMAGE = await compressImage(file);
+    $('imgThumb').src = PENDING_IMAGE;
+    $('imgPreview').style.display = 'flex';
+  } catch (err) {
+    addCost('图片读取失败：' + err.message);
+  }
+});
+$('imgClear').addEventListener('click', () => {
+  PENDING_IMAGE = null;
+  $('imgThumb').src = '';
+  $('imgPreview').style.display = 'none';
+});
 $('input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.5.3';
 const CHANGELOG = [
+  {
+    v: '0.5.3', date: '2026-11-29',
+    items: [
+      '图片上传：输入框左侧 ＋ 选图/拍照，自动压缩后随指令发送',
+      'Claude 会先用 Read 查看图片再回答（需执行 cloudbase-image.sql）',
+    ],
+  },
   {
     v: '0.5.2', date: '2026-11-29',
     items: [
