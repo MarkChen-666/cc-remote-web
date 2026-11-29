@@ -214,7 +214,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.7 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.8 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -296,7 +296,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.7</button>
+    <button class="verbtn" id="logBtn">v0.6.8</button>
   </div>
 </aside>
 
@@ -1125,8 +1125,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.7';
+const APP_VERSION = '0.6.8';
 const CHANGELOG = [
+  {
+    v: '0.6.8', date: '2026-11-29',
+    items: [
+      'PDF 改为逐页渲染成图片送给模型：保留排版、表格、图片和颜色',
+      '最多前 10 页作为图片，完整文本同时提取备查',
+    ],
+  },
   {
     v: '0.6.7', date: '2026-11-29',
     items: [
