@@ -63,7 +63,7 @@
     background:rgba(250,249,245,.96);border-top:1px solid var(--line);
   }
   footer input{flex:1;height:42px;border-radius:21px;border:1px solid var(--line);
-    background:#fff;padding:0 15px;font-size:15px;font-family:inherit;outline:none}
+    background:#fff;padding:0 15px;font-size:16px;font-family:inherit;outline:none}
   footer input:focus{border-color:var(--accent-line)}
   .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
     color:#fff;font-size:17px;flex:none;font-weight:700}
@@ -188,7 +188,7 @@
     display:flex;flex-direction:column;gap:11px}
   #renameBox .rh{font-size:15px;font-weight:650}
   #renameInput{height:42px;border-radius:11px;border:1px solid var(--line);padding:0 12px;
-    font-size:15px;font-family:inherit;outline:none;background:#fff}
+    font-size:16px;font-family:inherit;outline:none;background:#fff}
   .rrow{display:flex;gap:8px;justify-content:flex-end}
   .rrow button{padding:8px 16px;border-radius:10px;font-size:13px;font-family:inherit;
     border:1px solid var(--line);background:#fff;color:var(--muted)}
@@ -206,7 +206,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.0 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.1 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -281,7 +281,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.0</button>
+    <button class="verbtn" id="logBtn">v0.6.1</button>
   </div>
 </aside>
 
@@ -462,6 +462,7 @@ function handleEvent(ev) {
         refreshSession();
       }
       flushImageCache(p.session_id);
+      rememberCurrentSession();
     }
     LAST_SEND = null; // 成功，不记录为失败发送
     addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
@@ -520,6 +521,7 @@ async function send() {
         if (rows && rows[0] && rows[0].session_id) {
           state.sessionId = rows[0].session_id;
           flushImageCache(state.sessionId);
+          rememberCurrentSession();
           clearInterval(sidPoll);
           if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
           refreshSession();
@@ -781,6 +783,9 @@ async function refreshSession() {
 
 async function openSession(s) {
   state.sessionId = s.id;
+  try {
+    localStorage.setItem('cc_last_session', JSON.stringify({ id: s.id, title: s.title, mtime: s.mtime }));
+  } catch (e) { /* 忽略 */ }
   $('projName').textContent = s.title || 'Claude Code';
   $('projPath').textContent = s.id.slice(0, 8) + ' · ' + new Date(s.mtime).toLocaleDateString('zh-CN');
   closeDrawer();
@@ -795,6 +800,28 @@ async function openSession(s) {
   }
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(refreshSession, 3000);
+}
+
+function rememberCurrentSession() {
+  if (!state.sessionId) return;
+  try {
+    localStorage.setItem('cc_last_session', JSON.stringify({
+      id: state.sessionId,
+      title: $('projName').textContent || '',
+      mtime: Date.now(),
+    }));
+  } catch (e) { /* 忽略 */ }
+}
+
+async function restoreLastSession() {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem('cc_last_session') || 'null'); } catch (e) { /* 忽略 */ }
+  if (!last || !last.id) return;
+  await openSession({
+    id: last.id,
+    title: last.title || '',
+    mtime: last.mtime || Date.now(),
+  });
 }
 
 function sessionBtn(s) {
@@ -909,6 +936,7 @@ function closeDrawer() {
 }
 function newSession() {
   state.sessionId = null;
+  try { localStorage.removeItem('cc_last_session'); } catch (e) { /* 忽略 */ }
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = null;
   renderedCount = 0;
@@ -1014,8 +1042,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.6.1';
 const CHANGELOG = [
+  {
+    v: '0.6.1', date: '2026-11-29',
+    items: [
+      '修复工具结果被误显示为「[图片]」幽灵消息',
+      '输入框字号改为 16px，iOS 聚焦时页面不再自动放大',
+      '记住上次打开的会话，重开 App 自动恢复',
+    ],
+  },
   {
     v: '0.6.0', date: '2026-11-29',
     items: [
@@ -1345,7 +1381,9 @@ if ('serviceWorker' in navigator) {
     return;
   }
   const ok = await tryPin(PIN);
-  if (!ok) {
+  if (ok) {
+    restoreLastSession(); // 恢复到上次打开的会话
+  } else {
     $('pinModal').classList.remove('hidden');
     $('pinInput').focus();
   }
