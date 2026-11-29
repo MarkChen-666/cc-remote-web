@@ -76,8 +76,8 @@
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
-  .bubble-err{max-width:86%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
-    font-size:12.5px;line-height:1.55;padding:9px 13px;border-radius:12px;text-align:center}
+  .bubble-err{max-width:100%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
+    font-size:12px;line-height:1.55;padding:9px 13px;border-radius:12px;text-align:left}
 
   #scrim{position:fixed;inset:0;background:rgba(28,24,18,.3);z-index:40;display:none}
   #drawer{position:fixed;top:0;bottom:0;left:0;width:min(308px,82vw);background:#FBFAF7;z-index:50;
@@ -184,7 +184,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.5 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.6 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -259,7 +259,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.5</button>
+    <button class="verbtn" id="logBtn">v0.5.6</button>
   </div>
 </aside>
 
@@ -404,6 +404,7 @@ function handleEvent(ev) {
   } else if (p.type === 'tool_use') {
     addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
   } else if (p.type === 'result') {
+    LAST_SEND = null; // 成功，不记录为失败发送
     // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
     if (p.session_id) {
       if (p.session_id !== state.sessionId) {
@@ -415,7 +416,7 @@ function handleEvent(ev) {
     }
     addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
   } else if (p.type === 'error') {
-    showError(p.message || '未知错误');
+    handleSendError(p.message || '未知错误');
   }
 }
 
@@ -428,6 +429,7 @@ async function send() {
   input.value = '';
   const img = PENDING_IMAGE;
   addUser(prompt || '[图片]', img);
+  LAST_SEND = { text: prompt, img, ts: new Date().toISOString() };
   const txtEl = addAssistantShell();
   // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
   if (state.sessionId && !refreshTimer) {
@@ -493,7 +495,7 @@ async function send() {
   } catch (err) {
     const shell = txtEl.parentElement;
     if (shell && !txtEl.textContent) shell.remove(); // 去掉空的 Claude 气泡
-    showError('发送失败：' + err.message);
+    handleSendError('发送失败：' + err.message);
   } finally {
     state.busy = false;
     $('sendBtn').disabled = false;
@@ -550,10 +552,15 @@ function renderMessages(msgs) {
   for (let k = 0; k < n; k++) {
     imgMap[imgIdx[imgIdx.length - 1 - k]] = imgs[imgs.length - 1 - k];
   }
-  // 本地缓存的错误按时间并入消息流
+  // 本地缓存的错误 / 发送失败记录按时间并入消息流
+  const fails = cachedFailed(state.sessionId);
   const all = msgs
     .map((m, i) => ({ m, img: imgMap[i] }))
     .concat(errs.map((e) => ({ m: { role: 'error', content: e.text, sent_at: e.ts }, img: null })))
+    .concat(fails.flatMap((f) => [
+      { m: { role: 'user', content: f.text || '[图片]', sent_at: f.ts }, img: null },
+      { m: { role: 'error', content: f.error, sent_at: f.ts }, img: null },
+    ]))
     .sort((a, b) => new Date(a.m.sent_at || 0) - new Date(b.m.sent_at || 0));
   for (const x of all) renderOneMessage(x.m, x.img);
   renderedCount = all.length;
@@ -561,6 +568,7 @@ function renderMessages(msgs) {
 }
 
 let PENDING_CACHE_IMG = null;
+let LAST_SEND = null; // {text, img, ts}：本次发送内容，失败时连同错误一起入历史
 
 function cacheError(sid, text) {
   if (!text) return;
@@ -583,9 +591,42 @@ function cachedErrors(sid) {
   }
 }
 
-function showError(text) {
-  cacheError(state.sessionId, text);
-  renderOneMessage({ role: 'error', content: text, sent_at: new Date().toISOString() }, null);
+function cacheFailed(sid, rec) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_failed') || '{}');
+    const key = sid || '_global';
+    const list = all[key] || [];
+    list.push(rec);
+    all[key] = list.slice(-20);
+    localStorage.setItem('cc_failed', JSON.stringify(all));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedFailed(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_failed') || '{}');
+    return all[sid || '_global'] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// 发送失败：把失败的用户消息和红色错误气泡一起记录，刷新后仍在
+function handleSendError(text) {
+  const nodes = chat.querySelectorAll('.msg');
+  const last = nodes[nodes.length - 1];
+  if (last) {
+    const t = last.querySelector('.txt');
+    if ((!t || !t.textContent.trim()) && !last.querySelector('.tool')) last.remove();
+  }
+  const info = LAST_SEND;
+  LAST_SEND = null;
+  const ts = (info && info.ts) || new Date().toISOString();
+  if (info) {
+    cacheFailed(state.sessionId, { ts, text: info.text, error: text });
+    renderOneMessage({ role: 'user', content: info.text || '[图片]', sent_at: ts }, info.img || null);
+  }
+  renderOneMessage({ role: 'error', content: text, sent_at: ts }, null);
   chat.scrollTop = chat.scrollHeight;
 }
 
@@ -858,8 +899,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.5';
+const APP_VERSION = '0.5.6';
 const CHANGELOG = [
+  {
+    v: '0.5.6', date: '2026-11-29',
+    items: [
+      '发送失败的消息连同红色错误气泡一起保留在对话历史里',
+      '错误气泡紧跟失败消息，不再出现在 Claude 回复区域',
+    ],
+  },
   {
     v: '0.5.5', date: '2026-11-29',
     items: [
