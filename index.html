@@ -128,6 +128,10 @@
   .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
   .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
     font-weight:600;margin-left:auto;padding:2px 4px}
+  #dbg{flex:none;height:14px;line-height:14px;padding:0 14px;font-size:9px;color:var(--faint);
+    background:var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    text-align:left;pointer-events:none;user-select:none}
+  #dbg:empty{display:none}
   .setbar{flex:none;display:flex;gap:6px;padding:8px 12px 6px;background:var(--bg);
     border-top:1px solid var(--line);overflow-x:auto}
   .setchip{flex:none;font-size:11.5px;color:#4A463F;background:#fff;border:1px solid var(--line);
@@ -143,6 +147,8 @@
   .setgroup select{width:100%;height:38px;border-radius:10px;border:1px solid var(--line);
     background:#fff;padding:0 10px;font-size:13px;font-family:inherit;color:var(--ink)}
   .setnote{font-size:10.5px;color:var(--accent-deep);margin-top:5px;line-height:1.45;min-height:14px}
+  .switchrow{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;color:var(--muted);line-height:1.45}
+  .switchrow input{width:19px;height:19px;margin:1px 0 0;accent-color:var(--accent);flex:none}
   .loglink{color:var(--accent-deep);text-decoration:none;font-weight:600}
 
   #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
@@ -168,42 +174,53 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.1 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.5.2 更新日志</a></div>
 </main>
+
+<div id="dbg" aria-hidden="true"></div>
 
 <div class="setbar" id="setBar">
   <button class="setchip" id="chipModel">模型: Default</button>
   <button class="setchip" id="chipMode">模式: Manual</button>
-  <button class="setchip" id="chipEffort">Effort: 默认</button>
+  <button class="setchip" id="chipEffort">Effort: Auto</button>
 </div>
 
 <div class="setpanel" id="setPanel">
   <div class="setgroup">
-    <div class="setlabel">模型</div>
+    <div class="setlabel">模型（以电脑为基准，打开时自动同步）</div>
     <select id="setModel">
-      <option value="">Default (deepseek-v4-flash[1M])</option>
-      <option value="deepseek-v4-flash[1M]">deepseek-v4-flash[1M]</option>
+      <option value="">Default · 跟随电脑</option>
+      <option value="deepseek-v4-flash">deepseek-v4-flash[1M]</option>
     </select>
   </div>
   <div class="setgroup">
     <div class="setlabel">模式</div>
     <select id="setMode">
       <option value="default">Manual · 每次操作都审批</option>
+      <option value="auto">Auto · 自动选择是否审批</option>
       <option value="acceptEdits">Edit automatically · 自动接受编辑</option>
       <option value="plan">Plan · 只读规划，不改文件</option>
-      <option value="bypassPermissions">Auto · 自动批准（危险）</option>
+      <option value="bypassPermissions">Bypass permissions · 自动批准（危险）</option>
     </select>
     <div class="setnote" id="modeNote"></div>
   </div>
   <div class="setgroup">
     <div class="setlabel">Effort（思考强度）</div>
     <select id="setEffort">
-      <option value="">默认</option>
+      <option value="">Auto · 跟随电脑/模型默认</option>
       <option value="low">Low</option>
       <option value="medium">Medium</option>
       <option value="high">High</option>
+      <option value="xhigh">Extra high</option>
       <option value="max">Max</option>
     </select>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">Ultracode（常驻多智能体编排）</div>
+    <label class="switchrow">
+      <input type="checkbox" id="setUltra">
+      <span>开启后每条指令都会尝试启用 ultracode；耗时与 token 明显增加，模型不支持时自动忽略。<br>仅影响手机下发的指令，不回写电脑设置。</span>
+    </label>
   </div>
 </div>
 
@@ -226,11 +243,10 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.5.1</button>
+    <button class="verbtn" id="logBtn">v0.5.2</button>
   </div>
 </aside>
 
-<div id="dbg" style="position:fixed;top:58px;left:0;right:0;text-align:center;font-size:9px;color:#c9c4bc;z-index:40;pointer-events:none;background:rgba(250,249,245,.85)"></div>
 
 <div id="logModal" class="hidden">
   <div class="logcard">
@@ -253,11 +269,29 @@ marked.setOptions({ breaks: true, gfm: true });
 const CFG = { url: 'https://increasing-hornet-d8dbu867cb4db5.api.tcloudbasegateway.com/v1/rdb/rest', key: 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImExMzI4MmY4LThmMDktNDA4Ny1hNDhhLTMyMDllYzI1NzQwOCJ9.eyJpc3MiOiJodHRwczovL2luY3JlYXNpbmctaG9ybmV0LWQ4ZGJ1ODY3Y2I0ZGI1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsImV4cCI6NDA5OTU1MjcxMCwiaWF0IjoxNzk1ODY5NTEwLCJub25jZSI6IkpTZlh1MVZfVHppbHZLbUFMZWxCclEiLCJhdF9oYXNoIjoiSlNmWHUxVl9UemlsdkttQUxlbEJyUSIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.UZuiMjeJVz5ItKZecSs_YjWcyTHnDc4MQUMLSw9LPAW1T5JVzPAlFXv2-xyn8yOl7uyAvZPKT4lWKhaQW5eVbwtzlwxNBqZoZT71bUz4eDK9tZXmz4kejAds0yJMNZ224b7MrXBljuI5RCw9nGYfUoeOxUKWdHoun9DEQAqxIAB4kvGnlh2Qp0r2-9SOn37Uo38gPR31t2z0jnOfm9OXV5yrBX1RRFlkzN0r-LP5Ub5RoYbgSwlE8OF6ep4EY_Yuo3zXcyu37jd1K7P3xYjcOGkHJ2rgJi0UCIWiYw_xDTME4Ya81tN1u6COCm2eGpT-daUdairtWqkc76Lt1e2grQ' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
 const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
-const SETTINGS = {
-  model: localStorage.getItem('cc_model') || '',
-  mode: localStorage.getItem('cc_mode') || 'default',
-  effort: localStorage.getItem('cc_effort') || '',
-};
+const SETTINGS = (() => {
+  try {
+    const v2 = JSON.parse(localStorage.getItem('cc_settings_v2') || 'null');
+    if (v2) {
+      return {
+        model: v2.model || '',
+        mode: v2.mode || 'default',
+        effort: v2.effort || '',
+        ultracode: !!v2.ultracode,
+      };
+    }
+  } catch (e) { /* 忽略 */ }
+  return {
+    model: localStorage.getItem('cc_model') || '',
+    mode: localStorage.getItem('cc_mode') || 'default',
+    effort: localStorage.getItem('cc_effort') || '',
+    ultracode: false,
+  };
+})();
+function saveSettings() {
+  try { localStorage.setItem('cc_settings_v2', JSON.stringify(SETTINGS)); } catch (e) { /* 忽略 */ }
+}
+let settingsSyncTimer = null;
 let PIN = localStorage.getItem('cc_pin') || '';
 const $ = (id) => document.getElementById(id);
 const chat = $('chat');
@@ -374,12 +408,19 @@ async function send() {
   }
 
   try {
-    const cmdId = await rpc('cc_send', {
+    const sendArgs = {
       p_prompt: prompt, p_session: state.sessionId, p_project: state.projectPath,
-      p_model: SETTINGS.model || null,
+      p_model: (SETTINGS.model || '').replace(/\[[^\]]*\]$/, '') || null, // 去掉 [1M] 后缀，否则模型名无法识别
       p_mode: SETTINGS.mode || null,
       p_effort: SETTINGS.effort || null,
-    });
+    };
+    let cmdId;
+    try {
+      cmdId = await rpc('cc_send', { ...sendArgs, p_ultracode: !!SETTINGS.ultracode });
+    } catch (e) {
+      // 云端还没执行设置 SQL（旧版 cc_send 无 p_ultracode 参数）时回退
+      cmdId = await rpc('cc_send', sendArgs);
+    }
     currentCommandId = cmdId;
     if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
     // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新。
@@ -630,6 +671,10 @@ async function tryPin(pin) {
     localStorage.setItem('cc_pin', pin);
     $('pinModal').classList.add('hidden');
     $('pinErr').textContent = '';
+    pullSettings();
+    if (!settingsSyncTimer) {
+      settingsSyncTimer = setInterval(() => { if (!document.hidden) pullSettings(); }, 15000);
+    }
     return true;
   } catch (err) {
     $('pinErr').textContent = 'PIN 不正确，或 SQL 尚未执行';
@@ -654,8 +699,18 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 const CHANGELOG = [
+  {
+    v: '0.5.2', date: '2026-11-29',
+    items: [
+      '调试小字移到输入区上方，不再遮挡界面',
+      '模型/模式/Effort 与电脑端同步：以电脑为基准，打开时恢复上次改动',
+      'Effort 显示完整档位：Auto / Low / Medium / High / Extra high / Max',
+      '新增 Ultracode 开关（独立于 Effort，模型不支持时自动忽略）',
+      '模式新增 Auto（自动判断是否审批）',
+    ],
+  },
   {
     v: '0.5.1', date: '2026-11-29',
     items: [
@@ -798,30 +853,67 @@ $('logModal').addEventListener('click', (e) => {
 });
 
 // ---- 设置面板 ----
-const MODE_LABEL = { default: 'Manual', acceptEdits: 'Edit', plan: 'Plan', bypassPermissions: 'Auto' };
+const MODE_LABEL = { default: 'Manual', auto: 'Auto', acceptEdits: 'Edit', plan: 'Plan', bypassPermissions: 'Bypass' };
+const EFFORT_LABEL = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 
 function updateChips() {
-  $('chipModel').textContent = '模型: ' + (SETTINGS.model ? 'Flash 1M' : 'Default');
+  $('chipModel').textContent = '模型: ' + (SETTINGS.model ? SETTINGS.model.replace(/\[[^\]]*\]$/, '') : 'Default');
   $('chipMode').textContent = '模式: ' + (MODE_LABEL[SETTINGS.mode] || 'Manual');
   $('chipMode').classList.toggle('warn', SETTINGS.mode === 'bypassPermissions');
-  $('chipEffort').textContent = 'Effort: ' + (SETTINGS.effort || '默认');
+  $('chipEffort').textContent = 'Effort: ' + (EFFORT_LABEL[SETTINGS.effort] || 'Auto') + (SETTINGS.ultracode ? ' · Ultra' : '');
+  $('chipEffort').classList.toggle('warn', !!SETTINGS.ultracode);
 }
 
 function updateModeNote() {
   const m = $('setMode').value;
   $('modeNote').textContent =
     m === 'bypassPermissions' ? '⚠ 自动批准所有操作，包括删除文件、运行命令。只在可信任务中使用。'
+    : m === 'auto' ? '由 Claude 判断操作是否需要审批，只读操作直接放行。'
     : m === 'acceptEdits' ? '自动接受文件编辑，运行命令仍会请求审批。'
     : m === 'plan' ? '只读分析，不会修改任何文件。'
     : '每个工具调用都会在手机上请求审批。';
 }
 
 function syncSettingsUI() {
-  $('setModel').value = SETTINGS.model;
+  // 电脑基准值的模型可能不在固定选项里：动态补一项，避免下拉显示为空
+  const sel = $('setModel');
+  if (SETTINGS.model && !Array.from(sel.options).some((o) => o.value === SETTINGS.model)) {
+    const opt = document.createElement('option');
+    opt.value = SETTINGS.model;
+    opt.textContent = SETTINGS.model;
+    sel.appendChild(opt);
+  }
+  sel.value = SETTINGS.model;
   $('setMode').value = SETTINGS.mode;
   $('setEffort').value = SETTINGS.effort;
+  $('setUltra').checked = !!SETTINGS.ultracode;
   updateModeNote();
   updateChips();
+}
+
+// 拉取电脑端基准设置：电脑改过 → 采用电脑值；没改 → 保留手机上次的改动
+async function pullSettings() {
+  try {
+    const rows = await rpc('cc_get_settings');
+    const row = rows && rows[0];
+    if (!row) return;
+    const d = {
+      model: row.model || '',
+      mode: row.mode || 'default',
+      effort: row.effort || '',
+      ultracode: !!row.ultracode,
+    };
+    let snap = null;
+    try { snap = JSON.parse(localStorage.getItem('cc_desktop_snapshot') || 'null'); } catch (e) { /* 忽略 */ }
+    const changed = !snap || ['model', 'mode', 'effort', 'ultracode']
+      .some((k) => String(snap[k] ?? '') !== String(d[k] ?? ''));
+    if (changed) {
+      Object.assign(SETTINGS, d);
+      saveSettings();
+      localStorage.setItem('cc_desktop_snapshot', JSON.stringify(d));
+      syncSettingsUI();
+    }
+  } catch (e) { /* 云端未执行设置 SQL 或离线：保持手机记忆 */ }
 }
 
 $('setBar').addEventListener('click', () => {
@@ -829,18 +921,23 @@ $('setBar').addEventListener('click', () => {
 });
 $('setModel').addEventListener('change', (e) => {
   SETTINGS.model = e.target.value;
-  localStorage.setItem('cc_model', SETTINGS.model);
+  saveSettings();
   updateChips();
 });
 $('setMode').addEventListener('change', (e) => {
   SETTINGS.mode = e.target.value;
-  localStorage.setItem('cc_mode', SETTINGS.mode);
+  saveSettings();
   updateModeNote();
   updateChips();
 });
 $('setEffort').addEventListener('change', (e) => {
   SETTINGS.effort = e.target.value;
-  localStorage.setItem('cc_effort', SETTINGS.effort);
+  saveSettings();
+  updateChips();
+});
+$('setUltra').addEventListener('change', (e) => {
+  SETTINGS.ultracode = e.target.checked;
+  saveSettings();
   updateChips();
 });
 $('welcomeLog').addEventListener('click', (e) => {
@@ -851,8 +948,9 @@ $('welcomeLog').addEventListener('click', (e) => {
 
 // 从后台/锁屏回来时立即刷新（iOS 会冻结 JS）
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && state.sessionId) {
-    refreshSession();
+  if (!document.hidden) {
+    if (state.sessionId) refreshSession();
+    pullSettings(); // 回到前台时同步电脑设置
   }
 });
 
