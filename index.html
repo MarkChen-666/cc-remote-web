@@ -214,7 +214,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.6.9 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.7.0 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -296,7 +296,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.6.9</button>
+    <button class="verbtn" id="logBtn">v0.7.0</button>
   </div>
 </aside>
 
@@ -1125,8 +1125,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.6.9';
+const APP_VERSION = '0.7.0';
 const CHANGELOG = [
+  {
+    v: '0.7.0', date: '2026-11-29',
+    items: [
+      '文档消息在历史里显示「📄 文件名」，不再显示为 [图片]',
+      'VSCode 写入的重复图片镜像消息不再显示',
+      '临时上传文件保留 30 天后再清理',
+    ],
+  },
   {
     v: '0.6.9', date: '2026-11-29',
     items: [
