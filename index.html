@@ -62,7 +62,7 @@
   .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
   .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
   .txt{font-size:14px;line-height:1.42;white-space:normal;word-break:break-word}
-  .tool{display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);
+  .tool{display:flex;align-items:center;gap:9px;background:transparent;border:1px solid var(--line);
     border-radius:12px;padding:8px 11px}
   .tool .tn{font-size:12.5px;font-weight:600;color:#2C2925;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tool .tm{font-size:10.5px;color:var(--faint);margin-top:1px}
@@ -250,7 +250,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.1 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.2 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -332,7 +332,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.1</button>
+    <button class="verbtn" id="logBtn">v0.8.2</button>
   </div>
 </aside>
 
@@ -1161,8 +1161,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.1';
+const APP_VERSION = '0.8.2';
 const CHANGELOG = [
+  {
+    v: '0.8.2', date: '2026-11-29',
+    items: ['工具调用卡片改为透明底色，只留细边框，不再遮挡背景小人'],
+  },
   {
     v: '0.8.1', date: '2026-11-29',
     items: ['小人的「轻摆」改为眼睛左右瞟看（身体不动），左看右看各停留几秒'],
