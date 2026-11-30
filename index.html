@@ -458,7 +458,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.5 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.6 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -555,7 +555,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.5</button>
+    <button class="verbtn" id="logBtn">v0.13.6</button>
   </div>
 </aside>
 
@@ -1950,6 +1950,8 @@ function renderOneMessage(m, img) {
     addUserBubble(m.content || '(非文本消息)', m.sent_at, img);
     tagNode(chat.lastElementChild, m);
   } else {
+    // SDK 空响应/退出时的占位文本，不显示
+    if ((m.content || '').trim().replace(/\.$/, '').toLowerCase() === 'no response requested') return;
     if (m.content) {
       const wrap = el('div', 'msg');
       const who = el('div', 'who');
@@ -2995,8 +2997,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.5';
+const APP_VERSION = '0.13.6';
 const CHANGELOG = [
+  {
+    v: '0.13.6', date: '2026-12-01',
+    items: [
+      '过滤暂停后 SDK 退出时产生的「No response requested.」占位消息（daemon 同步与手机端渲染双重过滤）',
+    ],
+  },
   {
     v: '0.13.5', date: '2026-11-30',
     items: [
