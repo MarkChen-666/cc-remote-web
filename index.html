@@ -400,7 +400,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.11.1 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.11.2 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -495,7 +495,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.11.1</button>
+    <button class="verbtn" id="logBtn">v0.11.2</button>
   </div>
 </aside>
 
@@ -2246,7 +2246,8 @@ function renderPendingImages() {
 }
 
 const MAX_DOCS = 5;
-const MAX_DOC_TOTAL = 8 * 1024 * 1024;
+const MAX_DOC_TOTAL = 30 * 1024 * 1024;
+const MAX_DOC_EACH = 20 * 1024 * 1024;
 
 $('attachBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', async (e) => {
@@ -2269,12 +2270,12 @@ $('fileInput').addEventListener('change', async (e) => {
         addCost(`最多同时上传 ${MAX_DOCS} 个文档`);
         break;
       }
-      if (file.size > 6 * 1024 * 1024) {
-        addCost('文件超过 6MB（' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
+      if (file.size > MAX_DOC_EACH) {
+        addCost('单个文件超过 20MB（' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
         continue;
       }
       if (total + file.size > MAX_DOC_TOTAL) {
-        addCost('多个文件总大小不能超过 8MB');
+        addCost('多个文件总大小不能超过 30MB');
         break;
       }
       const dataUrl = await readAsDataURL(file);
@@ -2310,8 +2311,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.11.2';
 const CHANGELOG = [
+  {
+    v: '0.11.2', date: '2026-11-30',
+    items: [
+      '上传上限提高：单个文件 20MB、多文件总计 30MB（实测网关请求体支持 64MB，按 base64 膨胀留余量）',
+    ],
+  },
   {
     v: '0.11.1', date: '2026-11-30',
     items: [
