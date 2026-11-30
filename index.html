@@ -438,7 +438,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.12 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.0 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -535,7 +535,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.12.12</button>
+    <button class="verbtn" id="logBtn">v0.13.0</button>
   </div>
 </aside>
 
@@ -917,7 +917,7 @@ const FILE_META = new Map();
 const FILE_LABEL = {
   pdf: 'PDF', docx: 'DOC', doc: 'DOC', xlsx: 'XLS', xls: 'XLS',
   pptx: 'PPT', ppt: 'PPT', png: 'IMG', jpg: 'IMG', jpeg: 'IMG',
-  webp: 'IMG', gif: 'IMG', txt: 'TXT', md: 'MD', csv: 'CSV',
+  webp: 'IMG', gif: 'IMG', heic: 'HEIC', heif: 'HEIC', txt: 'TXT', md: 'MD', csv: 'CSV',
 };
 let refreshingFiles = false;
 let fileViewer = null;
@@ -1299,6 +1299,14 @@ function renderFileImage(info) {
   const im = document.createElement('img');
   im.src = url;
   im.referrerPolicy = 'no-referrer';
+  // 部分浏览器（桌面 Chromium）不能直接解码 HEIC：回退到缩略图
+  im.addEventListener('error', () => {
+    const fb = info.thumb_url || (info.preview_urls || [])[0];
+    if (fb && im.src !== fb) {
+      im.src = fb;
+      v.foot.textContent = '当前浏览器不支持该原图格式，显示缩略图';
+    }
+  });
   p.appendChild(im);
   v.body.appendChild(p);
   v.foot.textContent = '图片';
@@ -1568,29 +1576,61 @@ async function send() {
       p_mode: SETTINGS.mode || null,
       p_effort: SETTINGS.effort || null,
     };
-    let cmdId;
-    try {
-      cmdId = await rpc('cc_send', {
-        ...sendArgs,
-        p_ultracode: !!SETTINGS.ultracode,
-        p_images: imgs.length > 1 ? imgs : null,
-        p_image: imgs.length === 1 ? imgs[0] : null, // 单图走旧字段，SQL 未升级也能用
-        p_file: docs.length === 1 ? docs[0].data : null,
-        p_file_name: docs.length === 1 ? docs[0].name : null,
-        p_file_mime: docs.length === 1 ? docs[0].mime : null,
-        ...(docs.length > 1
-          ? { p_files: docs.map((d) => ({ data: d.data, name: d.name, mime: d.mime })) }
-          : {}),
-      });
-    } catch (e) {
+    // 原图（保留质量与 EXIF；GPS 由电脑端 worker 移除）
+    const originals = [];
+    let originalTotal = 0;
+    for (const o of PENDING_ORIGINALS) {
+      if (!o || !o.file) continue;
+      if (originalTotal + (o.size || 0) > MAX_ORIGINAL_TOTAL) {
+        addCost('原图总大小超过 40MB，超出部分仅发送压缩图');
+        break;
+      }
+      try {
+        const data = await readAsDataURL(o.file);
+        originals.push({ data, name: o.name, mime: o.mime || 'application/octet-stream' });
+        originalTotal += o.size || 0;
+      } catch (err) {
+        addCost('原图读取失败：' + (err.message || err));
+      }
+    }
+    const fullArgs = {
+      ...sendArgs,
+      p_ultracode: !!SETTINGS.ultracode,
+      p_images: imgs.length > 1 ? imgs : null,
+      p_image: imgs.length === 1 ? imgs[0] : null, // 单图走旧字段，SQL 未升级也能用
+      p_file: docs.length === 1 ? docs[0].data : null,
+      p_file_name: docs.length === 1 ? docs[0].name : null,
+      p_file_mime: docs.length === 1 ? docs[0].mime : null,
+      ...(docs.length > 1
+        ? { p_files: docs.map((d) => ({ data: d.data, name: d.name, mime: d.mime })) }
+        : {}),
+    };
+    const legacyFallback = async () => {
       // 云端还没执行对应的 SQL（旧版 cc_send 无新参数）时回退；带附件时不静默丢弃
       if (docs.length > 1) throw new Error('多文件发送失败：请先在 CloudBase 执行 cloudbase-files-multi.sql');
       if (imgs.length) throw new Error('图片发送失败：云端可能还没执行 cloudbase-images.sql');
       if (docs.length === 1) throw new Error('文档发送失败：云端可能还没执行 cloudbase-file.sql');
-      cmdId = await rpc('cc_send', sendArgs);
+      return await rpc('cc_send', sendArgs);
+    };
+    let cmdId;
+    try {
+      cmdId = await rpc('cc_send', originals.length ? { ...fullArgs, p_originals: originals } : fullArgs);
+    } catch (e) {
+      if (originals.length) {
+        try {
+          // 原图 SQL 还没执行：先去掉 p_originals 重发，避免整条消息失败
+          cmdId = await rpc('cc_send', fullArgs);
+          addCost('原图通道未启用（请先执行 cloudbase-originals.sql），本次仅发送压缩图');
+        } catch (e2) {
+          cmdId = await legacyFallback();
+        }
+      } else {
+        cmdId = await legacyFallback();
+      }
     }
     if (imgs.length) {
       PENDING_IMAGES = [];
+      PENDING_ORIGINALS = [];
       PENDING_CACHE_IMG = imgs[0]; // 等 session_id 拿到后写入本地缓存
       renderPendingImages();
       $('imgPreview').style.display = 'none';
@@ -2527,6 +2567,18 @@ $('sendBtn').addEventListener('click', send);
 // ---- 附件上传：图片压缩后随指令发送；文档（PDF/Word/Excel/文本）原样上传 ----
 let PENDING_IMAGES = [];
 let PENDING_DOCS = [];
+// 原图与压缩图按索引对齐：压缩图用于模型视觉/快速预览，原图用于质量与元数据
+let PENDING_ORIGINALS = [];
+const MAX_ORIGINAL_EACH = 20 * 1024 * 1024;
+const MAX_ORIGINAL_TOTAL = 40 * 1024 * 1024;
+
+function originalMime(name) {
+  const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+  return {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+    heic: 'image/heic', heif: 'image/heif', webp: 'image/webp',
+  }[ext] || 'application/octet-stream';
+}
 
 function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
@@ -2578,6 +2630,7 @@ function renderPendingImages() {
     x.addEventListener('click', (e) => {
       e.stopPropagation();
       PENDING_IMAGES.splice(idx, 1);
+      PENDING_ORIGINALS.splice(idx, 1);
       renderPendingImages();
     });
     wrap.append(im, x);
@@ -2621,7 +2674,22 @@ $('fileInput').addEventListener('change', async (e) => {
         addCost(`最多同时上传 ${MAX_IMAGES} 张图片`);
         break;
       }
-      PENDING_IMAGES.push(await compressImage(file));
+      const compressed = await compressImage(file);
+      PENDING_IMAGES.push(compressed);
+      let original = null;
+      try {
+        const name = file.name || ('原图-' + Date.now() + '.jpg');
+        const mime = file.type || originalMime(name);
+        const size = file.size || 0;
+        if (size > MAX_ORIGINAL_EACH) {
+          addCost('原图「' + name + '」超过 20MB，本次仅发送压缩图');
+        } else if (size > 0) {
+          original = { file, name, mime, size };
+        }
+      } catch (err) {
+        original = null;
+      }
+      PENDING_ORIGINALS.push(original);
     }
     let total = PENDING_DOCS.reduce((s, d) => s + (d.size || 0), 0);
     for (const file of docs) {
@@ -2675,6 +2743,7 @@ document.querySelector('.composer').addEventListener('click', (e) => {
 $('imgClear').addEventListener('click', () => {
   PENDING_IMAGES = [];
   PENDING_DOCS = [];
+  PENDING_ORIGINALS = [];
   renderPendingImages();
 });
 function autoGrow() {
@@ -2691,8 +2760,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.12';
+const APP_VERSION = '0.13.0';
 const CHANGELOG = [
+  {
+    v: '0.13.0', date: '2026-11-30',
+    items: [
+      '手机照片原图通道：保留原始质量与相机 EXIF（焦段/光圈/快门/ISO/时间等）；压缩图仍用于快速预览，模型视觉看压缩图',
+      '原图全链路移除 GPS：worker 去 GPS 后才入库/上传，处理完立即清空云端指令中的原图；daemon 定期兜底清理',
+      '原图作为文件卡展示：手机可查看/分享，电脑端有稳定副本；HEIC 在电脑端支持缩略图、EXIF 与无损去 GPS',
+    ],
+  },
   {
     v: '0.12.12', date: '2026-11-30',
     items: [
