@@ -1106,6 +1106,30 @@ document.addEventListener('click', (e) => {
   }
 }, true);
 
+// 最终兜底：iOS 旋转回竖屏后可能整页触摸失效（按钮全点不动），
+// 所以切回竖屏时自动关闭预览；关闭时会把聊天恢复到打开前的阅读位置
+let portraitCloseTimer = null;
+function closeViewersIfPortrait() {
+  if (window.innerWidth > window.innerHeight) return; // 仍是横屏
+  if (fileViewer && fileViewer.v.classList.contains('show')) closeFileViewer();
+  const iv = document.getElementById('imgViewer');
+  if (iv && iv.classList.contains('show')) closeImageViewer();
+}
+(function () {
+  const mq = window.matchMedia('(orientation: portrait)');
+  const onChange = (e) => {
+    if (!e.matches) return; // 只处理切回竖屏
+    clearTimeout(portraitCloseTimer);
+    portraitCloseTimer = setTimeout(closeViewersIfPortrait, 350);
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onChange);
+  else if (mq.addListener) mq.addListener(onChange);
+  window.addEventListener('orientationchange', () => {
+    clearTimeout(portraitCloseTimer);
+    portraitCloseTimer = setTimeout(closeViewersIfPortrait, 400);
+  });
+})();
+
 // 打开预览时记住聊天位置，退出时还原——避免查看图片后跳回最新消息
 function captureViewerAnchor() {
   if (stickBottom) return null;
@@ -2553,8 +2577,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.6';
+const APP_VERSION = '0.12.7';
 const CHANGELOG = [
+  {
+    v: '0.12.7', date: '2026-11-30',
+    items: [
+      'iOS 旋转回竖屏后整页触摸可能失效：切回竖屏时自动关闭图片/文件预览，避免被困住',
+      '自动关闭时恢复打开预览前的聊天阅读位置',
+    ],
+  },
   {
     v: '0.12.6', date: '2026-11-30',
     items: [
