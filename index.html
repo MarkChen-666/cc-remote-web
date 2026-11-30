@@ -40,8 +40,13 @@
     position:relative;z-index:1}
   #wm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
     padding-bottom:12vh;pointer-events:none;z-index:0}
-  #wm svg{width:56%;max-width:320px}
-  #wm .eyes{animation:wmLook 20s ease-in-out infinite}
+  #wm .wmbox{position:relative;width:56%;max-width:320px;display:flex;flex-direction:column;
+    align-items:center;transform-origin:center;user-select:none;-webkit-user-select:none;
+    -webkit-touch-callout:none}
+  #wm .wmbox svg{display:block;width:100%;height:auto;transform-origin:50% 50%;
+    transition:transform .32s cubic-bezier(.2,.7,.3,1)}
+  #wm .wm-body{fill-opacity:.10;transition:fill-opacity .32s ease}
+  #wm .eyes{fill-opacity:.22;animation:wmLook 20s ease-in-out infinite;transition:fill-opacity .32s ease}
   #wm .eye{transform-box:fill-box;transform-origin:center;animation:wmBlink 9s ease-in-out infinite}
   @keyframes wmLook{
     0%,30%{transform:translateX(0)}
@@ -54,7 +59,46 @@
     100%{transform:translateX(0)}
   }
   @keyframes wmBlink{0%,91%,100%{transform:scaleY(1)}94%,96.5%{transform:scaleY(.12)}}
-  @media (prefers-reduced-motion:reduce){#wm .eyes,#wm .eye{animation:none}}
+
+  /* ---- 静置陪伴模式 ---- */
+  main#chat{transition:opacity .3s ease}
+  body.idle main#chat{opacity:.1;transition-duration:.9s}
+  body.idle #wm .wmbox svg{transform:scale(1.12);transition-duration:.9s;
+    pointer-events:auto;cursor:pointer;touch-action:manipulation}
+  body.idle #wm .wm-body{fill-opacity:.9;transition-duration:.9s}
+  body.idle #wm .eyes{fill-opacity:1;transition-duration:.9s}
+  body.idle #wm,body.wmwave #wm{z-index:2}
+  body.idle header,body.idle footer,body.idle .setbar,body.idle .imgpre,body.idle #dbg,
+  body.wmwave header,body.wmwave footer,body.wmwave .setbar,body.wmwave .imgpre,
+  body.wmwave #dbg{position:relative;z-index:3}
+  #wm .wmbubble{position:absolute;left:50%;bottom:calc(68% + 10px);
+    width:max-content;max-width:76vw;padding:9px 14px;border-radius:15px;
+    background:#fff;border:1px solid var(--accent-line);color:var(--accent-deep);
+    font-size:13.5px;font-weight:600;line-height:1.4;text-align:center;
+    box-shadow:0 8px 20px -10px rgba(184,95,62,.45);
+    opacity:0;transform:translateX(-50%) translateY(8px) scale(.86);
+    transform-origin:50% 100%;pointer-events:none;
+    transition:opacity .22s ease,transform .3s cubic-bezier(.34,1.56,.64,1)}
+  #wm .wmbubble.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+  #wm .wmbubble::after{content:'';position:absolute;left:50%;bottom:-5px;
+    width:10px;height:10px;background:#fff;
+    border-right:1px solid var(--accent-line);border-bottom:1px solid var(--accent-line);
+    border-radius:0 0 3px 0;transform:translateX(-50%) rotate(45deg)}
+  @keyframes wmBounce{
+    0%{transform:translateY(0) scale(1)}
+    35%{transform:translateY(-7px) scale(1.05)}
+    65%{transform:translateY(2px) scale(.985)}
+    100%{transform:translateY(0) scale(1)}
+  }
+  #wm .wmbox.wmbounce{animation:wmBounce .42s cubic-bezier(.34,1.56,.64,1)}
+  @media (prefers-reduced-motion:reduce){
+    #wm .eyes,#wm .eye{animation:none}
+    #wm .wmbox.wmbounce{animation:none}
+    #wm .wmbox svg{transition:none}
+    body.idle #wm .wmbox svg{transform:none}
+    #wm .wmbubble{transform:translateX(-50%);transition:opacity .15s ease}
+    #wm .wmbubble.show{transform:translateX(-50%)}
+  }
   .day{align-self:center;font-size:11px;color:var(--faint);margin:1px 0;text-align:center}
   .bubble-user{max-width:100%;background:#2B2A28;color:#fff;
     font-size:14px;line-height:1.48;padding:9px 13px;border-radius:18px 18px 5px 18px;white-space:pre-wrap;word-break:break-word}
@@ -241,19 +285,22 @@
 </head>
 <body>
 <div id="wm" aria-hidden="true">
-  <svg viewBox="0 0 512 512">
-    <g fill="#D97757" fill-opacity="0.10">
-      <rect x="111" y="174" width="290" height="140"/>
-      <rect x="80" y="211" width="31" height="63"/>
-      <rect x="401" y="211" width="31" height="63"/>
-      <rect x="169" y="314" width="45" height="62"/>
-      <rect x="299" y="314" width="45" height="62"/>
-    </g>
-    <g class="eyes" fill="#8C3A22" fill-opacity="0.22">
-      <rect class="eye" x="192" y="201" width="25" height="50"/>
-      <rect class="eye" x="295" y="201" width="25" height="50"/>
-    </g>
-  </svg>
+  <div class="wmbox" id="wmBox">
+    <div class="wmbubble" id="wmBubble"><span id="wmBubbleText"></span></div>
+    <svg viewBox="0 0 512 512">
+      <g class="wm-body" fill="#D97757" fill-opacity="0.10">
+        <rect x="111" y="174" width="290" height="140"/>
+        <rect x="80" y="211" width="31" height="63"/>
+        <rect x="401" y="211" width="31" height="63"/>
+        <rect x="169" y="314" width="45" height="62"/>
+        <rect x="299" y="314" width="45" height="62"/>
+      </g>
+      <g class="eyes" fill="#8C3A22" fill-opacity="0.22">
+        <rect class="eye" x="192" y="201" width="25" height="50"/>
+        <rect class="eye" x="295" y="201" width="25" height="50"/>
+      </g>
+    </svg>
+  </div>
 </div>
 <header>
   <button class="iconbtn" id="menuBtn" aria-label="菜单">☰</button>
@@ -265,7 +312,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.0 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.1 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -347,7 +394,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.9.0</button>
+    <button class="verbtn" id="logBtn">v0.9.1</button>
   </div>
 </aside>
 
@@ -423,6 +470,176 @@ let PIN = localStorage.getItem('cc_pin') || '';
 const $ = (id) => document.getElementById(id);
 const chat = $('chat');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- 静置陪伴模式：20 秒无操作 → 聊天淡出、小人凝实、气泡陪聊 ----
+const IDLE_MS = 20000;
+const IDLE_TICK_MS = 1000;
+const WM_LINES = [
+  '你在干嘛呀？',
+  '摸鱼被我抓到啦',
+  '要不要休息一下？',
+  '我在这儿陪你～',
+  '喝口水吧',
+  '屏幕都静了 20 秒啦',
+  '代码正在偷偷长大',
+  '发呆也是工作的一部分',
+  '别走嘛，再坐一会儿',
+  '需要我讲个冷笑话吗？',
+  '伸个懒腰吧',
+  '今天也辛苦啦',
+];
+
+let idleActive = false;
+let lastActivity = Date.now();
+let idleEpoch = 0;
+let idleCheckTimer = null;
+let wmIntroTimer = null;
+let wmRotateTimer = null;
+let wmSwapTimer = null;
+let wmHideTimer = null;
+let wmBounceTimer = null;
+let wmLineIdx = -1;
+
+function idleBlocked() {
+  if (document.hidden) return true;
+  if ($('drawer').classList.contains('open')) return true;
+  if ($('setPanel').classList.contains('open')) return true;
+  if (!$('renameModal').classList.contains('hidden')) return true;
+  if (document.querySelector('.imgview.show')) return true;
+  if (chat.querySelector('.approve')) return true;
+  if (!$('pinModal').classList.contains('hidden')) return true;
+  if (!$('logModal').classList.contains('hidden')) return true;
+  if (document.body.classList.contains('kbd')) return true;
+  return false;
+}
+
+function isWmTarget(e) {
+  const t = e && e.target;
+  return !!(t && t.closest && t.closest('#wm'));
+}
+
+function clearWmTimers() {
+  clearTimeout(wmIntroTimer); wmIntroTimer = null;
+  clearTimeout(wmRotateTimer); wmRotateTimer = null;
+  clearTimeout(wmSwapTimer); wmSwapTimer = null;
+  clearTimeout(wmHideTimer); wmHideTimer = null;
+  clearTimeout(wmBounceTimer); wmBounceTimer = null;
+  const box = $('wmBox');
+  if (box) box.classList.remove('wmbounce');
+}
+
+function nextWmLine() {
+  if (WM_LINES.length < 2) return WM_LINES[0];
+  let i;
+  do { i = Math.floor(Math.random() * WM_LINES.length); } while (i === wmLineIdx);
+  wmLineIdx = i;
+  return WM_LINES[i];
+}
+
+function setWmBubble(text, pop) {
+  const b = $('wmBubble');
+  if (!b) return;
+  clearTimeout(wmHideTimer);
+  wmHideTimer = null;
+  $('wmBubbleText').textContent = text;
+  if (pop) { b.classList.remove('show'); void b.offsetWidth; }
+  b.classList.add('show');
+}
+
+function bounceWm() {
+  const box = $('wmBox');
+  if (!box) return;
+  clearTimeout(wmBounceTimer);
+  box.classList.remove('wmbounce');
+  void box.offsetWidth;
+  box.classList.add('wmbounce');
+  wmBounceTimer = setTimeout(() => {
+    box.classList.remove('wmbounce');
+    wmBounceTimer = null;
+  }, 480);
+}
+
+function scheduleWmRotation(epoch) {
+  clearTimeout(wmRotateTimer);
+  wmRotateTimer = setTimeout(() => {
+    if (epoch !== idleEpoch || !idleActive) return;
+    $('wmBubble').classList.remove('show'); // 旧文案淡出
+    wmSwapTimer = setTimeout(() => {        // 240ms 后换字淡入
+      if (epoch !== idleEpoch || !idleActive) return;
+      setWmBubble(nextWmLine());
+      scheduleWmRotation(epoch);
+    }, 240);
+  }, 10000 + Math.random() * 4000);         // 10–14 秒一条
+}
+
+function enterIdle() {
+  if (idleActive || idleBlocked()) return;
+  idleActive = true;
+  const epoch = ++idleEpoch;
+  clearWmTimers();
+  document.body.classList.remove('wmwave');
+  document.body.classList.add('idle');
+  $('wmBubble').classList.remove('show');
+  wmIntroTimer = setTimeout(() => {         // 等淡出/凝实走完再冒泡
+    if (epoch !== idleEpoch || !idleActive) return;
+    setWmBubble(nextWmLine(), true);
+    scheduleWmRotation(epoch);
+  }, 1200);
+}
+
+function exitIdle(opts = {}) {
+  if (!idleActive) return;
+  idleActive = false;
+  idleEpoch += 1;
+  clearWmTimers();
+  document.body.classList.remove('idle');
+  lastActivity = Date.now();
+
+  if (opts.welcome === false) {             // 覆盖层/切后台：静默退出
+    $('wmBubble').classList.remove('show');
+    document.body.classList.remove('wmwave');
+    return;
+  }
+
+  // 用户唤醒：聊天 .3s 淡回、小人快速弹跳 +「你回来啦」
+  document.body.classList.add('wmwave');
+  bounceWm();
+  setWmBubble('你回来啦');
+  wmHideTimer = setTimeout(() => {
+    $('wmBubble').classList.remove('show');
+    wmHideTimer = setTimeout(() => document.body.classList.remove('wmwave'), 240);
+  }, 1500);
+}
+
+function pokeWm(e) {
+  if (!idleActive) return;
+  if (e) e.stopPropagation();
+  clearWmTimers();
+  bounceWm();
+  setWmBubble(nextWmLine(), true);
+  scheduleWmRotation(idleEpoch);
+}
+
+function markActivity(e) {
+  // 陪伴模式中点小人：换文案 + 弹跳，不算唤醒，也不重置静置计时
+  if (idleActive && isWmTarget(e)) return;
+  lastActivity = Date.now();
+  if (idleActive) exitIdle({ welcome: true });
+}
+
+['pointerdown', 'touchstart', 'keydown', 'input', 'wheel', 'focusin'].forEach((type) => {
+  document.addEventListener(type, markActivity, { capture: true, passive: true });
+});
+$('wmBox').addEventListener('click', pokeWm);
+
+idleCheckTimer = setInterval(() => {
+  if (document.hidden) return;
+  if (idleActive) {
+    if (idleBlocked()) exitIdle({ welcome: false }); // 覆盖层出现，静默退出
+    return;
+  }
+  if (Date.now() - lastActivity >= IDLE_MS && !idleBlocked()) enterIdle();
+}, IDLE_TICK_MS);
 
 async function rpc(name, params = {}) {
   const r = await fetch(`${CFG.url}/rpc/${name}`, {
@@ -880,6 +1097,7 @@ async function checkApprovals() {
 }
 
 function renderApproval(a) {
+  if (idleActive) exitIdle({ welcome: false }); // 审批是安全关键，立即退出陪伴模式
   const card = el('div', 'approve');
   card.dataset.approval = a.id;
   card.appendChild(el('div', 'ah', '⚠ 需要授权'));
@@ -1261,8 +1479,17 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 const CHANGELOG = [
+  {
+    v: '0.9.1', date: '2026-11-30',
+    items: [
+      '静置陪伴模式：20 秒无操作后聊天淡出、小人凝实放大并冒气泡陪聊',
+      '俏皮文案每 10–14 秒轮换；点小人会弹跳换话',
+      '触摸唤醒：小人快速弹跳并说「你回来啦」',
+      '抽屉/设置/重命名/图片/审批打开时不触发；尊重减弱动态效果',
+    ],
+  },
   {
     v: '0.9.0', date: '2026-11-30',
     items: [
@@ -1777,8 +2004,18 @@ document.addEventListener('visibilitychange', () => {
     document.querySelectorAll('.imgview.show').forEach((v) => v.classList.remove('show'));
     $('setPanel').classList.remove('open');
     $('renameModal').classList.add('hidden');
+    // 静置陪伴：回前台重置计时并清掉可能残留的陪伴状态
+    lastActivity = Date.now();
+    if (idleActive) exitIdle({ welcome: false });
     if (state.sessionId) refreshSession();
     pullSettings(); // 回到前台时同步电脑设置
+  } else {
+    // 页面隐藏：静默退出陪伴模式，避免回来看到残留淡出层
+    exitIdle({ welcome: false });
+    clearWmTimers();
+    const b = $('wmBubble');
+    if (b) b.classList.remove('show');
+    document.body.classList.remove('wmwave');
   }
 });
 
