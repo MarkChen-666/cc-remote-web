@@ -400,7 +400,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.11.2 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.0 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -495,7 +495,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.11.2</button>
+    <button class="verbtn" id="logBtn">v0.12.0</button>
   </div>
 </aside>
 
@@ -2311,8 +2311,17 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.11.2';
+const APP_VERSION = '0.12.0';
 const CHANGELOG = [
+  {
+    v: '0.12.0', date: '2026-11-30',
+    items: [
+      '手机上传的文档在电脑对话里保留稳定副本与路径/打开链接（不再只有页图）',
+      '电脑端附加的图片、PDF、文本同步到手机，显示为可点击的文件卡片',
+      '电脑端 @ 提及的本地文件会同步；不支持预览的类型以文件名文字显示',
+      '手机自己上传的图片不会重复同步成卡片',
+    ],
+  },
   {
     v: '0.11.2', date: '2026-11-30',
     items: [
