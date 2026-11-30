@@ -604,7 +604,7 @@ marked.setOptions({ breaks: true, gfm: true });
   const top = Math.max(readEnvTop(), floor);
   document.documentElement.style.setProperty('--safe-top', top + 'px');
 })();
-const CFG = { url: '__CLOUDBASE_URL__', key: '__SUPABASE_KEY__' };
+const CFG = { url: 'https://increasing-hornet-d8dbu867cb4db5.api.tcloudbasegateway.com/v1/rdb/rest', key: 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImExMzI4MmY4LThmMDktNDA4Ny1hNDhhLTMyMDllYzI1NzQwOCJ9.eyJpc3MiOiJodHRwczovL2luY3JlYXNpbmctaG9ybmV0LWQ4ZGJ1ODY3Y2I0ZGI1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsImV4cCI6NDA5OTU1MjcxMCwiaWF0IjoxNzk1ODY5NTEwLCJub25jZSI6IkpTZlh1MVZfVHppbHZLbUFMZWxCclEiLCJhdF9oYXNoIjoiSlNmWHUxVl9UemlsdkttQUxlbEJyUSIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.UZuiMjeJVz5ItKZecSs_YjWcyTHnDc4MQUMLSw9LPAW1T5JVzPAlFXv2-xyn8yOl7uyAvZPKT4lWKhaQW5eVbwtzlwxNBqZoZT71bUz4eDK9tZXmz4kejAds0yJMNZ224b7MrXBljuI5RCw9nGYfUoeOxUKWdHoun9DEQAqxIAB4kvGnlh2Qp0r2-9SOn37Uo38gPR31t2z0jnOfm9OXV5yrBX1RRFlkzN0r-LP5Ub5RoYbgSwlE8OF6ep4EY_Yuo3zXcyu37jd1K7P3xYjcOGkHJ2rgJi0UCIWiYw_xDTME4Ya81tN1u6COCm2eGpT-daUdairtWqkc76Lt1e2grQ' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
 const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
 const SETTINGS = (() => {
