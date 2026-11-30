@@ -438,7 +438,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.1 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.2 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -535,7 +535,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.1</button>
+    <button class="verbtn" id="logBtn">v0.13.2</button>
   </div>
 </aside>
 
@@ -2825,8 +2825,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.1';
+const APP_VERSION = '0.13.2';
 const CHANGELOG = [
+  {
+    v: '0.13.2', date: '2026-11-30',
+    items: [
+      '手机端不再为上传照片生成原图文件卡：照片只显示在对话气泡里，不再出现「转换中…」卡片',
+      '原图仍会移除 GPS、保留 EXIF，并在电脑端留一份稳定副本供模型读取；手机端只在当前会话内按原格式显示',
+      '历史消息里的原图文件卡会在下次同步后自动消失',
+    ],
+  },
   {
     v: '0.13.1', date: '2026-11-30',
     items: [
