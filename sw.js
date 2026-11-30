@@ -1,4 +1,4 @@
-const CACHE = 'cc-remote-v5';
+const CACHE = 'cc-remote-v6';
 const ASSETS = ['./manifest.json', './icon.svg', './marked.min.js'];
 
 self.addEventListener('install', (event) => {

@@ -187,6 +187,53 @@
   .thumbwrap img{display:block}
   .thumbx{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;
     background:#2B2A28;color:#fff;border:2px solid var(--bg);font-size:11px;line-height:1;padding:0}
+  .filemsg{display:flex;max-width:100%}
+  .filemsg.upload{justify-content:flex-end}
+  .filecard{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);
+    border-radius:14px;padding:10px 12px;max-width:320px;width:100%;text-align:left;font-family:inherit;
+    color:var(--ink)}
+  .filecard:active{background:#F7F4ED}
+  .filecard .ficon{width:42px;height:52px;border-radius:9px;background:var(--accent-soft);
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;
+    color:var(--accent-deep);flex:none;overflow:hidden}
+  .filecard .ficon img{width:100%;height:100%;object-fit:cover;display:block}
+  .filecard .fbody{min-width:0;flex:1}
+  .filecard .fname{font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filecard .fmeta{font-size:11px;color:var(--faint);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filecard .fstat{font-size:11.5px;font-weight:600;color:var(--green);flex:none}
+  .filecard .fstat.pending{color:var(--accent-deep)}
+  .filecard .fstat.failed{color:#8C3A22}
+
+  .fileview{position:fixed;inset:0;background:#1d1b18;color:#fff;z-index:130;display:flex;
+    flex-direction:column;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s}
+  .fileview.show{opacity:1;visibility:visible}
+  .fvhead{flex:none;display:flex;align-items:center;gap:8px;
+    padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
+    background:rgba(29,27,24,.97);border-bottom:1px solid rgba(255,255,255,.12)}
+  .fvhead button{border:none;background:none;color:#fff;font-family:inherit;font-size:14.5px;
+    padding:8px 10px;flex:none}
+  .fvhead .fvtitle{flex:1;min-width:0;font-size:13.5px;font-weight:650;text-align:center;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fvbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:0 0 calc(20px + env(safe-area-inset-bottom))}
+  .fvpage{position:relative;margin:0 auto 10px;background:#2a2824;max-width:100%;min-height:60px}
+  .fvpage img{display:block;width:100%;height:auto;background:#fff}
+  .fvpage .fph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:#8a847a;font-size:12px}
+  .fvfoot{flex:none;text-align:center;font-size:11.5px;color:#b9b2a7;
+    padding:6px 12px calc(8px + env(safe-area-inset-bottom));
+    background:rgba(29,27,24,.97);border-top:1px solid rgba(255,255,255,.1)}
+  .fvempty{padding:48px 24px;text-align:center;color:#cfc7ba;font-size:13px;line-height:1.7}
+  .fvtext{background:#fff;color:#1f1e1d;min-height:100%;padding:16px 14px;
+    font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .fvtext.md{white-space:normal}
+  .fvtext.md h1,.fvtext.md h2,.fvtext.md h3{margin:10px 0 4px;line-height:1.25}
+  .fvtext.md p{margin:4px 0}
+  .fvtext.md pre{overflow-x:auto;background:#f5f2ec;padding:8px;border-radius:8px}
+  .fvtext .csvwrap{overflow:auto;max-height:calc(100vh - 160px)}
+  .fvtext table{border-collapse:collapse;font-size:12px;min-width:100%}
+  .fvtext th,.fvtext td{border:1px solid #ddd;padding:4px 6px;white-space:nowrap;text-align:left}
+  .fvtext th{background:#f5f2ec;position:sticky;top:0}
   .tghead{border:1px solid var(--line);background:transparent;border-radius:12px;padding:7px 11px;
     font-size:11.5px;color:var(--muted);text-align:left;font-family:inherit;width:100%}
   .errwrap{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0}
@@ -350,7 +397,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.5 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.11.0 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -446,7 +493,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.10.5</button>
+    <button class="verbtn" id="logBtn">v0.11.0</button>
   </div>
 </aside>
 
@@ -565,6 +612,7 @@ function idleBlocked() {
   if ($('setPanel').classList.contains('open')) return true;
   if (!$('renameModal').classList.contains('hidden')) return true;
   if (document.querySelector('.imgview.show')) return true;
+  if (document.querySelector('.fileview.show')) return true;
   if (chat.querySelector('.approve')) return true;
   if (!$('pinModal').classList.contains('hidden')) return true;
   if (!$('logModal').classList.contains('hidden')) return true;
@@ -755,6 +803,418 @@ function openImageViewer(src) {
   requestAnimationFrame(() => v.classList.add('show'));
 }
 
+// ---- 文件卡片 / 全屏查看器 ----
+const FILE_META = new Map();
+const FILE_LABEL = {
+  pdf: 'PDF', docx: 'DOC', doc: 'DOC', xlsx: 'XLS', xls: 'XLS',
+  pptx: 'PPT', ppt: 'PPT', png: 'IMG', jpg: 'IMG', jpeg: 'IMG',
+  webp: 'IMG', gif: 'IMG', txt: 'TXT', md: 'MD', csv: 'CSV',
+};
+let refreshingFiles = false;
+let fileViewer = null;
+let currentFile = null;
+let filePollTimer = null;
+
+function fmtBytes(n) {
+  if (!n) return '';
+  if (n < 1024) return n + 'B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + 'KB';
+  return (n / 1024 / 1024).toFixed(1) + 'MB';
+}
+
+function fileKind(name) {
+  return (name || '').split('.').pop().toLowerCase();
+}
+
+function fileStatusText(meta) {
+  if (!meta) return { text: '', cls: '' };
+  if (meta.status === 'ready') {
+    if (meta.view_mode === 'text') return { text: '文本', cls: '' };
+    if (meta.page_count > 0) return { text: meta.page_count + ' 页', cls: '' };
+    return { text: '原文件', cls: '' };
+  }
+  if (meta.status === 'failed') return { text: '预览失败', cls: 'failed' };
+  return { text: '转换中…', cls: 'pending' };
+}
+
+function updateFileCard(card) {
+  const id = card.dataset.fileId;
+  const meta = FILE_META.get(id);
+  if (!meta) return;
+  const nameEl = card.querySelector('.fname');
+  const metaEl = card.querySelector('.fmeta');
+  const statEl = card.querySelector('.fstat');
+  const icon = card.querySelector('.ficon');
+  if (meta.name) nameEl.textContent = meta.name;
+  const parts = [
+    FILE_LABEL[meta.kind] || FILE_LABEL[fileKind(meta.name || '')] || '',
+    fmtBytes(meta.size),
+    meta.page_count && meta.view_mode !== 'text' ? meta.page_count + ' 页' : '',
+  ].filter(Boolean);
+  metaEl.textContent = parts.join(' · ');
+  const st = fileStatusText(meta);
+  statEl.textContent = st.text;
+  statEl.className = 'fstat ' + st.cls;
+  if (meta.thumb_url) {
+    let im = icon.querySelector('img');
+    if (!im) {
+      im = document.createElement('img');
+      im.loading = 'lazy';
+      im.referrerPolicy = 'no-referrer';
+      im.addEventListener('error', () => im.remove());
+      icon.textContent = '';
+      icon.appendChild(im);
+    }
+    if (im.getAttribute('src') !== meta.thumb_url) im.src = meta.thumb_url;
+  }
+}
+
+function renderFileCard(m) {
+  const tn = m.tool_name || '';
+  const id = tn.startsWith('file:') ? tn.slice(5) : '';
+  const raw = m.content || '';
+  const isUpload = raw.startsWith('[上传]');
+  const fallback = raw.replace(/^\[(文件|上传)\]\s*/, '') || '文件';
+  const wrap = el('div', 'filemsg' + (isUpload ? ' upload' : ''));
+  if (!id) {
+    wrap.appendChild(el('div', 'bubble-user', raw));
+    chat.appendChild(wrap);
+    return;
+  }
+  const card = el('button', 'filecard');
+  card.dataset.fileId = id;
+  const meta = FILE_META.get(id);
+  const icon = el('span', 'ficon',
+    FILE_LABEL[(meta && meta.kind) || fileKind(fallback)] || 'FILE');
+  const body = el('div', 'fbody');
+  const name = el('div', 'fname', (meta && meta.name) || fallback);
+  const metaEl = el('div', 'fmeta', '');
+  const stat = el('span', 'fstat', '');
+  body.append(name, metaEl);
+  card.append(icon, body, stat);
+  card.addEventListener('click', () => openFileViewer(id, name.textContent));
+  wrap.appendChild(card);
+  chat.appendChild(wrap);
+  updateFileCard(card);
+}
+
+async function refreshFiles() {
+  if (!state.sessionId || document.hidden || refreshingFiles) return;
+  if (!document.querySelector('.filecard')) return;
+  refreshingFiles = true;
+  try {
+    const rows = await rpc('cc_list_files', { p_session: state.sessionId });
+    FILE_META.clear();
+    for (const r of rows || []) {
+      if (r && r.id) FILE_META.set(r.id, r);
+    }
+    document.querySelectorAll('.filecard').forEach(updateFileCard);
+  } catch (e) {
+    /* 忽略：保留旧状态 */
+  } finally {
+    refreshingFiles = false;
+  }
+}
+setInterval(refreshFiles, 4000);
+
+function ensureFileViewer() {
+  if (fileViewer) return fileViewer;
+  const v = el('div', 'fileview');
+  v.id = 'fileViewer';
+  const head = el('div', 'fvhead');
+  const back = el('button', null, '‹');
+  back.id = 'fvBack';
+  back.setAttribute('aria-label', '返回');
+  const title = el('div', 'fvtitle');
+  title.id = 'fvTitle';
+  const share = el('button', null, '分享');
+  share.id = 'fvShare';
+  share.disabled = true;
+  head.append(back, title, share);
+  const body = el('div', 'fvbody');
+  body.id = 'fvBody';
+  const foot = el('div', 'fvfoot');
+  foot.id = 'fvFoot';
+  v.append(head, body, foot);
+  document.body.appendChild(v);
+  back.addEventListener('click', closeFileViewer);
+  share.addEventListener('click', shareCurrentFile);
+  fileViewer = { v, body, title, share, foot, observer: null, shareBlob: null, shareInfo: null };
+  return fileViewer;
+}
+
+function closeFileViewer() {
+  if (!fileViewer) return;
+  clearTimeout(filePollTimer);
+  filePollTimer = null;
+  if (fileViewer.observer) {
+    fileViewer.observer.disconnect();
+    fileViewer.observer = null;
+  }
+  fileViewer.v.classList.remove('show');
+  fileViewer.body.innerHTML = '';
+  fileViewer.body.onscroll = null;
+  fileViewer.foot.textContent = '';
+  fileViewer.share.disabled = true;
+  fileViewer.share.textContent = '分享';
+  fileViewer.shareBlob = null;
+  fileViewer.shareInfo = null;
+  currentFile = null;
+}
+
+async function openFileViewer(id, name) {
+  if (idleActive) exitIdle({ welcome: false });
+  const v = ensureFileViewer();
+  currentFile = { id, name: name || '文件', meta: null, attempts: 0, refreshed: false };
+  v.title.textContent = currentFile.name;
+  v.body.innerHTML = '<div class="fvempty">正在读取文件…</div>';
+  v.foot.textContent = '';
+  v.share.disabled = true;
+  v.share.textContent = '分享';
+  v.shareBlob = null;
+  v.shareInfo = null;
+  v.body.onscroll = null;
+  v.v.style.display = 'flex';
+  requestAnimationFrame(() => v.v.classList.add('show'));
+  await loadFileViewer(false);
+}
+
+async function loadFileViewer(refresh) {
+  if (!currentFile) return;
+  const f = currentFile;
+  clearTimeout(filePollTimer);
+  filePollTimer = null;
+  try {
+    const info = await rpc('cc_get_file', { p_file: f.id, p_refresh: !!refresh });
+    if (!currentFile || currentFile.id !== f.id) return;
+    if (!info) {
+      showFileEmpty('文件已过期或不存在');
+      return;
+    }
+    f.meta = info;
+    if (info.status === 'expired') {
+      showFileEmpty('文件已过期（保留 30 天）');
+      return;
+    }
+    if (info.status === 'pending' || info.status === 'converting') {
+      if (f.attempts++ < 60) {
+        showFileEmpty('正在转换文件…');
+        filePollTimer = setTimeout(() => loadFileViewer(false), 1500);
+      } else {
+        showFileEmpty('转换超时，请稍后重试', true);
+      }
+      return;
+    }
+    if (info.status === 'failed') {
+      showFileEmpty('预览生成失败：' + (info.error || '未知错误'), true);
+      if (info.orig_url) enableShare(info);
+      return;
+    }
+    const v = fileViewer;
+    v.title.textContent = info.name || f.name;
+    if (info.orig_url) enableShare(info);
+    if (info.view_mode === 'text') {
+      renderFileText(info);
+      return;
+    }
+    if (info.view_mode === 'image') {
+      renderFileImage(info);
+      return;
+    }
+    renderFilePages(info);
+  } catch (err) {
+    showFileEmpty('加载失败：' + (err.message || err), true);
+  }
+}
+
+function showFileEmpty(text, retry) {
+  const v = fileViewer;
+  if (!v) return;
+  v.body.innerHTML = '';
+  const d = el('div', 'fvempty', text);
+  if (retry && currentFile) {
+    const b = el('button', 'btn-p', '重试');
+    b.style.marginTop = '14px';
+    b.addEventListener('click', () => loadFileViewer(false));
+    d.appendChild(document.createElement('br'));
+    d.appendChild(b);
+  }
+  v.body.appendChild(d);
+  v.foot.textContent = '';
+}
+
+function renderFileText(info) {
+  const v = fileViewer;
+  v.body.innerHTML = '';
+  const d = el('div', 'fvtext');
+  const text = info.text_content || '';
+  if (info.kind === 'md') {
+    d.classList.add('md');
+    d.innerHTML = marked.parse(text);
+  } else if (info.kind === 'csv') {
+    d.appendChild(renderCsvTable(text));
+  } else {
+    d.textContent = text;
+  }
+  v.body.appendChild(d);
+  v.foot.textContent = '文本 · ' + text.length + ' 字符';
+}
+
+function renderCsvTable(text) {
+  const wrap = el('div', 'csvwrap');
+  const table = el('table');
+  const rows = text.split(/\r?\n/).filter((x) => x.length).slice(0, 500);
+  rows.forEach((line, ri) => {
+    const tr = document.createElement('tr');
+    line.split(',').slice(0, 20).forEach((c) => {
+      const td = document.createElement(ri === 0 ? 'th' : 'td');
+      td.textContent = c;
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function renderFileImage(info) {
+  const v = fileViewer;
+  v.body.innerHTML = '';
+  const url = info.orig_url || (info.preview_urls || [])[0];
+  if (!url) {
+    showFileEmpty('图片不可用');
+    return;
+  }
+  const p = el('div', 'fvpage');
+  const im = document.createElement('img');
+  im.src = url;
+  im.referrerPolicy = 'no-referrer';
+  p.appendChild(im);
+  v.body.appendChild(p);
+  v.foot.textContent = '图片';
+}
+
+function renderFilePages(info) {
+  const v = fileViewer;
+  v.body.innerHTML = '';
+  if (v.observer) {
+    v.observer.disconnect();
+    v.observer = null;
+  }
+  const urls = info.preview_urls || [];
+  if (!urls.length) {
+    showFileEmpty('无法生成预览，可分享原文件');
+    return;
+  }
+  const total = info.page_count || urls.length;
+  const pages = [];
+  urls.forEach((url, i) => {
+    const p = el('div', 'fvpage');
+    const ph = el('div', 'fph', '第 ' + (i + 1) + ' 页');
+    const im = document.createElement('img');
+    im.alt = '第 ' + (i + 1) + ' 页';
+    im.loading = 'lazy';
+    im.referrerPolicy = 'no-referrer';
+    im.dataset.src = url;
+    im.addEventListener('load', () => ph.remove());
+    im.addEventListener('error', () => {
+      if (!currentFile || currentFile.refreshed) return;
+      currentFile.refreshed = true;
+      showFileEmpty('链接已过期，正在刷新…');
+      setTimeout(() => loadFileViewer(true), 1200);
+    });
+    p.append(ph, im);
+    v.body.appendChild(p);
+    pages.push(p);
+  });
+  const updatePage = () => {
+    const top = v.body.getBoundingClientRect().top;
+    let idx = 0;
+    pages.forEach((p, i) => {
+      if (p.getBoundingClientRect().top - top <= 40) idx = i;
+    });
+    v.foot.textContent = (idx + 1) + ' / ' + total +
+      (total > urls.length ? `（预览前 ${urls.length} 页）` : '');
+  };
+  v.body.onscroll = updatePage;
+  updatePage();
+  const load = (p) => {
+    const im = p.querySelector('img');
+    if (im && !im.src && im.dataset.src) im.src = im.dataset.src;
+  };
+  if ('IntersectionObserver' in window) {
+    v.observer = new IntersectionObserver(
+      (entries) => entries.forEach((e) => { if (e.isIntersecting) load(e.target); }),
+      { root: v.body, rootMargin: '600px 0px' }
+    );
+    pages.forEach((p) => v.observer.observe(p));
+  } else {
+    pages.forEach(load);
+  }
+}
+
+function enableShare(info) {
+  const v = fileViewer;
+  if (!v) return;
+  v.shareInfo = info;
+  v.shareBlob = null;
+  v.share.textContent = '分享';
+  v.share.disabled = !info.orig_url;
+  if (!info.orig_url) return;
+  if (info.size && info.size <= 10 * 1024 * 1024 && navigator.canShare) {
+    const fid = info.id;
+    fetch(info.orig_url, { mode: 'cors', credentials: 'omit' })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (!blob || !currentFile || currentFile.id !== fid) return;
+        v.shareBlob = new File([blob], info.name || currentFile.name, {
+          type: info.mime || blob.type || 'application/octet-stream',
+        });
+      })
+      .catch(() => { /* CORS 失败时分享按钮回退打开链接 */ });
+  }
+}
+
+async function shareCurrentFile() {
+  const v = fileViewer;
+  const info = v && v.shareInfo;
+  if (!info || !info.orig_url) return;
+  const fallbackOpen = () => {
+    const a = document.createElement('a');
+    a.href = info.orig_url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.click();
+  };
+  try {
+    if (v.shareBlob && navigator.canShare && navigator.canShare({ files: [v.shareBlob] })) {
+      await navigator.share({ files: [v.shareBlob] });
+      return;
+    }
+    if (!v.shareBlob) {
+      v.share.textContent = '准备中…';
+      v.share.disabled = true;
+      const r = await fetch(info.orig_url, { mode: 'cors', credentials: 'omit' });
+      if (!r.ok) throw new Error('下载失败');
+      const blob = await r.blob();
+      v.shareBlob = new File([blob], info.name || 'file', {
+        type: info.mime || blob.type || 'application/octet-stream',
+      });
+      v.share.textContent = '分享';
+      v.share.disabled = false;
+      if (navigator.canShare && navigator.canShare({ files: [v.shareBlob] })) {
+        await navigator.share({ files: [v.shareBlob] });
+        return;
+      }
+    }
+    fallbackOpen();
+  } catch (e) {
+    v.share.textContent = '再次点击分享';
+    v.share.disabled = false;
+    if (!v.shareBlob) fallbackOpen();
+  }
+}
+
 function addUserBubble(text, ts, img) {
   const wrap = el('div', 'ubwrap');
   const bubble = el('div', 'bubble-user', text);
@@ -936,9 +1396,9 @@ async function send() {
       sidTries += 1;
       if (sidTries > 150) { clearInterval(sidPoll); return; } // 5 分钟上限
       try {
-        const rows = await rpc('cc_get_command', { p_command: cmdId });
-        if (rows && rows[0] && rows[0].session_id) {
-          state.sessionId = rows[0].session_id;
+        const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
+        if (meta && meta.session_id) {
+          state.sessionId = meta.session_id;
           flushImageCache(state.sessionId);
           rememberCurrentSession();
           clearInterval(sidPoll);
@@ -964,8 +1424,12 @@ async function send() {
       await sleep(400);
     }
     if (state.sessionId) clearInterval(sidPoll);
-    const rows = await rpc('cc_get_command', { p_command: cmdId });
-    if (rows && rows[0] && rows[0].session_id) state.sessionId = rows[0].session_id;
+    try {
+      const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
+      if (meta && meta.session_id) state.sessionId = meta.session_id;
+    } catch (e) {
+      /* SQL 未执行或离线：result 事件已带 session_id */
+    }
   } catch (err) {
     const shell = txtEl.parentElement;
     if (shell && !txtEl.textContent) shell.remove(); // 去掉空的 Claude 气泡
@@ -983,6 +1447,11 @@ async function send() {
 }
 
 function renderOneMessage(m, img) {
+  if (m.role === '__file__') {
+    renderFileCard(m);
+    tagNode(chat.lastElementChild, m);
+    return;
+  }
   if (m.role === 'error') {
     const wrap = el('div', 'errwrap');
     wrap.appendChild(el('div', 'bubble-err', '⚠ ' + (m.content || '未知错误')));
@@ -1165,6 +1634,7 @@ function renderMessages(msgs, opts = {}) {
   keepCards.forEach((n) => chat.appendChild(n));
   renderedCount = all.length;
   finishRender(prevStick, prevTop, opts, anchor, keyMap);
+  if (chat.querySelector('.filecard')) setTimeout(refreshFiles, 60);
 }
 
 function finishRender(prevStick, prevTop, opts, anchor, keyMap) {
@@ -1446,6 +1916,8 @@ async function openSession(s) {
   closeDrawer();
   stickBottom = true;
   hideNewMsg();
+  FILE_META.clear();
+  closeFileViewer();
   chat.innerHTML = '';
   chat.appendChild(el('div', 'day', s.title || s.id.slice(0, 8)));
   try {
@@ -1634,6 +2106,8 @@ function newSession() {
   renderedCount = 0;
   stickBottom = true;
   hideNewMsg();
+  FILE_META.clear();
+  closeFileViewer();
   $('projName').textContent = 'Claude Code';
   $('projPath').textContent = 'v' + APP_VERSION;
   chat.innerHTML = '';
@@ -1802,8 +2276,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.10.5';
+const APP_VERSION = '0.11.0';
 const CHANGELOG = [
+  {
+    v: '0.11.0', date: '2026-11-30',
+    items: [
+      '对话内文件卡片：上传的 PDF/Word/Excel/PPT/txt/md/csv 可点开逐页查看',
+      '助手生成的交付文件自动附到对话，可查看并保存/分享原文件',
+      '文件预览与原文件云端保留 30 天',
+    ],
+  },
   {
     v: '0.10.5', date: '2026-11-30',
     items: [
@@ -2431,6 +2913,7 @@ document.addEventListener('visibilitychange', () => {
     if (idleActive) exitIdle({ welcome: false });
     if (state.sessionId) refreshSession();
     pullSettings(); // 回到前台时同步电脑设置
+    if (document.querySelector('.filecard')) refreshFiles();
   } else {
     // 页面隐藏：静默退出陪伴模式，避免回来看到残留淡出层
     exitIdle({ welcome: false });
