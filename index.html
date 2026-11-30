@@ -134,8 +134,10 @@
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .pausedcard{display:flex;align-items:flex-start;gap:10px;background:#F4F1EA;
     border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin:4px 0}
-  .pausedcard .picon{width:28px;height:28px;border-radius:50%;background:#3A3833;color:#fff;
-    font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+  .pausedcard .picon{width:28px;height:28px;border-radius:50%;background:var(--accent);
+    display:flex;align-items:center;justify-content:center;gap:3px;flex:none}
+  .pausedcard .picon::before,.pausedcard .picon::after{content:'';width:3px;height:10px;
+    border-radius:1.5px;background:#fff}
   .pausedcard .pbody{flex:1;min-width:0}
   .pausedcard .ptitle{font-size:13px;font-weight:650;color:var(--ink)}
   .pausedcard .pdesc{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.45}
@@ -196,7 +198,9 @@
   .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
     color:#fff;font-size:17px;flex:none;font-weight:700}
   .send:disabled{opacity:.45}
-  .send.stop{background:#3A3833;font-size:15px}
+  .send.stop{display:flex;align-items:center;justify-content:center;gap:5px}
+  .send.stop::before,.send.stop::after{content:'';display:block;width:4px;height:15px;
+    border-radius:2px;background:#fff}
   .send.stop.cancelling{opacity:.5}
   .attach{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;
     color:var(--muted);font-size:19px;line-height:1;flex:none;font-family:inherit}
@@ -454,7 +458,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.4 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.5 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -551,7 +555,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.4</button>
+    <button class="verbtn" id="logBtn">v0.13.5</button>
   </div>
 </aside>
 
@@ -1557,7 +1561,7 @@ function cachedPaused(sid) {
 
 function makePausedCard(ts) {
   const wrap = el('div', 'pausedcard');
-  const icon = el('div', 'picon', '⏸');
+  const icon = el('div', 'picon');
   const body = el('div', 'pbody');
   body.appendChild(el('div', 'ptitle', '对话已暂停'));
   body.appendChild(el('div', 'pdesc', '电脑端已停止执行这个任务，重新发送即可继续。'));
@@ -1608,7 +1612,7 @@ function handleEvent(ev) {
     }
   } else if (p.type === 'result') {
     if (p.subtype === 'cancelled') {
-      showToast('⏸ 当前任务已暂停');
+      showToast('当前任务已暂停');
       notePaused(currentCommandId);
       LAST_SEND = null;
       // 还没产出任何文字时，去掉空的 Claude 气泡
@@ -1647,7 +1651,7 @@ function setSendState(running) {
     btn.classList.remove('cancelling');
     delete btn.dataset.cancelling;
   }
-  btn.textContent = running ? '⏸' : '↑';
+  btn.textContent = running ? '' : '↑';
   btn.setAttribute('aria-label', running ? '暂停当前任务' : '发送');
 }
 
@@ -1670,7 +1674,7 @@ function watchCommand(cmdId) {
         if (currentCommandId === cmdId) currentCommandId = null;
         setSendState(false);
         if (st === 'cancelled') {
-          showToast('⏸ 当前任务已暂停');
+          showToast('当前任务已暂停');
           notePaused(cmdId);
         }
       }
@@ -2991,8 +2995,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.4';
+const APP_VERSION = '0.13.5';
 const CHANGELOG = [
+  {
+    v: '0.13.5', date: '2026-11-30',
+    items: [
+      '暂停键改为与发送键一致的橘黄圆形风格（白色双竖条图标），不再使用深灰底与表情符号',
+      '「对话已暂停」卡片的小图标同步改为橘黄圆形，整体色调统一',
+    ],
+  },
   {
     v: '0.13.4', date: '2026-11-30',
     items: [
