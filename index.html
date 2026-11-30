@@ -1491,6 +1491,18 @@ let refreshTimer = null;
 // ---- 滚动跟随：停在底部时自动跟新，往上翻时保持位置，结束后提示新回复 ----
 let stickBottom = true;
 let suppressScrollTrack = false;
+// 只有用户主动滚动才允许退出“跟随底部”：iOS 键盘/地址栏/布局变化也会触发 scroll 事件，
+// 不能让它误判成“用户在翻历史”，否则之后的新消息就不会自动跟随了
+let userScrolling = false;
+let userScrollTimer = null;
+function markUserScroll() {
+  userScrolling = true;
+  clearTimeout(userScrollTimer);
+  userScrollTimer = setTimeout(() => { userScrolling = false; }, 400);
+}
+['touchstart', 'touchmove', 'wheel', 'pointerdown'].forEach((type) => {
+  chat.addEventListener(type, markUserScroll, { passive: true });
+});
 
 function nearBottom(px = 90) {
   return chat.scrollHeight - chat.scrollTop - chat.clientHeight <= px;
@@ -1537,17 +1549,28 @@ function captureAnchor() {
 }
 
 function compensateImageLoad(im, before) {
-  if (stickBottom) return;
   const top = chat.getBoundingClientRect().top;
   const r = im.getBoundingClientRect();
   const delta = r.height - (before || 0);
-  if (delta > 0 && r.bottom <= top) chat.scrollTop += delta;
+  if (delta <= 0) return;
+  if (stickBottom) {
+    // 跟随状态下图片加载把内容撑高：继续钉在底部，别让页面停在一半
+    chat.scrollTop = chat.scrollHeight;
+    return;
+  }
+  if (r.bottom <= top) chat.scrollTop += delta;
 }
 
 chat.addEventListener('scroll', () => {
   if (suppressScrollTrack) return;
-  stickBottom = nearBottom();
-  if (stickBottom) hideNewMsg();
+  if (userScrolling) {
+    stickBottom = nearBottom();
+    if (stickBottom) hideNewMsg();
+    clearTimeout(userScrollTimer);
+    userScrollTimer = setTimeout(() => { userScrolling = false; }, 300);
+  } else if (nearBottom(4)) {
+    stickBottom = true; // 非用户滚动恰好落到底部时恢复跟随
+  }
 }, { passive: true });
 
 $('newMsgBtn').addEventListener('click', () => {
@@ -2311,8 +2334,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.1';
 const CHANGELOG = [
+  {
+    v: '0.12.1', date: '2026-11-30',
+    items: [
+      '修复：停在底部时新消息偶尔不自动跟随（键盘/地址栏/布局变化误触发退出跟随）',
+      '跟随状态下图片异步加载后继续保持钉在底部',
+    ],
+  },
   {
     v: '0.12.0', date: '2026-11-30',
     items: [
