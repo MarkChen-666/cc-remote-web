@@ -39,7 +39,7 @@
   main{flex:1;overflow-y:auto;padding:10px 14px 6px;display:flex;flex-direction:column;gap:9px;
     position:relative;z-index:1}
   #wm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-    padding-bottom:6vh;pointer-events:none;z-index:0}
+    padding-bottom:12vh;pointer-events:none;z-index:0}
   #wm svg{width:56%;max-width:320px}
   #wm .eyes{animation:wmLook 20s ease-in-out infinite}
   #wm .eye{transform-box:fill-box;transform-origin:center;animation:wmBlink 9s ease-in-out infinite}
@@ -252,7 +252,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.5 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.6 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -334,7 +334,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.5</button>
+    <button class="verbtn" id="logBtn">v0.8.6</button>
   </div>
 </aside>
 
@@ -1163,8 +1163,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.5';
+const APP_VERSION = '0.8.6';
 const CHANGELOG = [
+  {
+    v: '0.8.6', date: '2026-11-30',
+    items: ['背景小人再上移 3%'],
+  },
   {
     v: '0.8.5', date: '2026-11-29',
     items: ['背景小人整体上移约 3%，视觉居中对齐屏幕'],
