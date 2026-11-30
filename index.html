@@ -350,7 +350,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.4 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.5 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -446,7 +446,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.10.4</button>
+    <button class="verbtn" id="logBtn">v0.10.5</button>
   </div>
 </aside>
 
@@ -841,8 +841,12 @@ function handleEvent(ev) {
     }
     scrollBottom();
   } else if (p.type === 'tool_use') {
-    if (p.name === 'AskUserQuestion' && p.input && Array.isArray(p.input.questions)) {
-      renderQuestionCard(p.input.questions);
+    if (p.name === 'AskUserQuestion' || p.name === 'Question') {
+      // 问题卡片统一走审批通道渲染（renderApprovalQuestion），
+      // 这里快速补查几次；审批记录稍后写入时由 2 秒轮询兜底，避免闪现旧卡片
+      checkApprovals();
+      setTimeout(checkApprovals, 400);
+      setTimeout(checkApprovals, 1200);
     } else {
       addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
     }
@@ -1083,6 +1087,11 @@ function renderMessages(msgs, opts = {}) {
   const prevStick = stickBottom;
   const prevTop = chat.scrollTop;
   const anchor = opts.bottom ? null : captureAnchor();
+  // 待处理的审批/问题卡片不在云端消息里，重绘时先摘出来，重建后放回，
+  // 否则卡片会被清掉再等 2 秒轮询补回来（用户会看到闪一下）
+  const keepCards = Array.from(chat.children).filter(
+    (n) => n.classList && (n.classList.contains('approve') || n.classList.contains('qcard'))
+  );
   const keyMap = new Map();
   currentKeyMap = keyMap;
   suppressScrollTrack = true;
@@ -1091,6 +1100,7 @@ function renderMessages(msgs, opts = {}) {
   const errs = cachedErrors(state.sessionId);
   if ((!msgs || !msgs.length) && !errs.length) {
     chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
+    keepCards.forEach((n) => chat.appendChild(n));
     finishRender(prevStick, prevTop, opts, anchor, keyMap);
     return;
   }
@@ -1152,6 +1162,7 @@ function renderMessages(msgs, opts = {}) {
     }
   }
   flushTools();
+  keepCards.forEach((n) => chat.appendChild(n));
   renderedCount = all.length;
   finishRender(prevStick, prevTop, opts, anchor, keyMap);
 }
@@ -1269,8 +1280,11 @@ function cachedImages(sid) {
 let currentCommandId = null;
 let approvalPoll = null;
 
+let checkingApprovals = false;
+
 async function checkApprovals() {
-  if (!currentCommandId) return;
+  if (!currentCommandId || checkingApprovals) return;
+  checkingApprovals = true;
   try {
     const rows = await rpc('cc_list_approvals', { p_command: currentCommandId });
     if (!rows || !rows.length) return;
@@ -1280,67 +1294,8 @@ async function checkApprovals() {
     }
   } catch (e) {
     /* 忽略 */
-  }
-}
-
-function renderQuestionCard(questions) {
-  for (const q of questions || []) {
-    if (!q || !q.question) continue;
-    const card = el('div', 'qcard');
-    if (q.header) card.appendChild(el('div', 'qhead', q.header));
-    card.appendChild(el('div', 'qtext', q.question));
-    const opts = el('div', 'qopts');
-    const multi = !!q.multiSelect;
-    const picked = new Set();
-    for (const opt of q.options || []) {
-      const b = el('button', 'qopt');
-      b.appendChild(el('div', 'qolabel', opt.label || ''));
-      if (opt.description) b.appendChild(el('div', 'qodesc', opt.description));
-      b.addEventListener('click', () => {
-        if (multi) {
-          if (picked.has(opt.label)) picked.delete(opt.label);
-          else picked.add(opt.label);
-          b.classList.toggle('sel', picked.has(opt.label));
-        } else {
-          sendQuestionAnswer(q, opt.label);
-          card.remove();
-        }
-      });
-      opts.appendChild(b);
-    }
-    card.appendChild(opts);
-    if (multi) {
-      const ok = el('button', 'qok', '确认选择');
-      ok.addEventListener('click', () => {
-        if (!picked.size) return;
-        sendQuestionAnswer(q, Array.from(picked).join('、'));
-        card.remove();
-      });
-      card.appendChild(ok);
-    }
-    chat.appendChild(card);
-  }
-  scrollBottom(true);
-}
-
-function sendQuestionAnswer(q, answer) {
-  const text = `我回答你的问题「${q.question}」：${answer}`;
-  const go = () => {
-    $('input').value = text;
-    autoGrow();
-    send();
-  };
-  if (state.busy) {
-    // 当前轮还在执行（模型正基于「未回答」继续），等它结束后再把答案发过去
-    const timer = setInterval(() => {
-      if (!state.busy) {
-        clearInterval(timer);
-        go();
-      }
-    }, 300);
-    setTimeout(() => clearInterval(timer), 300000);
-  } else {
-    go();
+  } finally {
+    checkingApprovals = false;
   }
 }
 
@@ -1847,8 +1802,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.10.4';
+const APP_VERSION = '0.10.5';
 const CHANGELOG = [
+  {
+    v: '0.10.5', date: '2026-11-30',
+    items: [
+      '修复提问选项卡片第一次出现后闪一下消失的问题：只保留审批通道的卡片，重绘时保留未处理卡片',
+    ],
+  },
   {
     v: '0.10.4', date: '2026-11-30',
     items: [
