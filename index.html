@@ -143,6 +143,24 @@
   .qok{border:none;background:var(--accent);color:#fff;border-radius:10px;padding:9px;
     font-size:13px;font-weight:600;font-family:inherit}
   .qok:disabled{opacity:.45}
+  /* 问题历史卡片：AskUserQuestion 的只读回顾（已选答案高亮） */
+  .qhist{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 13px;margin:6px 0;
+    display:flex;flex-direction:column;gap:7px}
+  .qhhead{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--green);letter-spacing:.4px}
+  .qhdot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+  .qhmeta{font-weight:500;color:var(--faint);letter-spacing:0;margin-left:2px}
+  .qhheader{font-size:10.5px;font-weight:700;color:var(--accent-deep);letter-spacing:.6px}
+  .qhq{font-size:13.5px;color:var(--ink);line-height:1.45;font-weight:600}
+  .qhopts{display:flex;flex-direction:column;gap:5px}
+  .qho{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
+    padding:7px 10px;background:#fff;opacity:.62}
+  .qho.sel{border-color:var(--accent);background:var(--accent-soft);opacity:1}
+  .qhmark{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--line);flex:none;margin-top:2px;
+    position:relative;box-sizing:border-box}
+  .qho.sel .qhmark{border-color:var(--accent)}
+  .qho.sel .qhmark:after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+  .qhbody{min-width:0}
+  .qhanswer{font-size:12px;color:var(--accent-deep);margin-top:2px}
   .approve .ah{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:650;color:var(--accent-deep)}
   .approve .ab{font-size:12.5px;color:#8A6A5B;margin-top:6px;line-height:1.5;word-break:break-all;max-height:80px;overflow-y:auto}
   .approve .arow{display:flex;gap:8px;margin-top:11px;align-items:center}
@@ -1451,7 +1469,55 @@ async function send() {
   }
 }
 
+function renderQuestionHistory(m) {
+  let data = null;
+  try { data = JSON.parse(m.content || '{}'); } catch (e) { data = null; }
+  const qs = data && Array.isArray(data.questions) ? data.questions : [];
+  const answers = (data && data.answers) || {};
+  if (!qs.length) return;
+  const answered = qs.filter((q) => answers[q && q.question] != null
+    && String(answers[q.question]).trim() !== '').length;
+  const wrap = el('div', 'qhist');
+  const head = el('div', 'qhhead');
+  head.append(el('span', 'qhdot'), el('span', null, '问题'));
+  head.append(el('span', 'qhmeta',
+    answered ? `已回答 · ${qs.length} 个问题` : `未回答 · ${qs.length} 个问题`));
+  wrap.appendChild(head);
+  for (const q of qs) {
+    if (!q || !q.question) continue;
+    if (q.header) wrap.appendChild(el('div', 'qhheader', q.header));
+    wrap.appendChild(el('div', 'qhq', q.question));
+    const raw = answers[q.question];
+    const chosen = raw == null
+      ? []
+      : String(raw).split(/[、,，]/).map((s) => s.trim()).filter(Boolean);
+    const opts = el('div', 'qhopts');
+    let matched = 0;
+    for (const o of q.options || []) {
+      const label = o.label || '';
+      const sel = chosen.includes(label);
+      if (sel) matched += 1;
+      const row = el('div', 'qho' + (sel ? ' sel' : ''));
+      row.appendChild(el('span', 'qhmark'));
+      const body = el('div', 'qhbody');
+      body.appendChild(el('div', 'qolabel', label));
+      if (o.description) body.appendChild(el('div', 'qodesc', o.description));
+      row.appendChild(body);
+      opts.appendChild(row);
+    }
+    wrap.appendChild(opts);
+    if (raw && !matched) wrap.appendChild(el('div', 'qhanswer', '你的回答：' + String(raw)));
+  }
+  if (m.sent_at) wrap.appendChild(el('div', 'ubtime', fmtTime(m.sent_at)));
+  chat.appendChild(wrap);
+}
+
 function renderOneMessage(m, img) {
+  if (m.role === '__question__') {
+    renderQuestionHistory(m);
+    tagNode(chat.lastElementChild, m);
+    return;
+  }
   if (m.role === '__file__') {
     renderFileCard(m);
     tagNode(chat.lastElementChild, m);
@@ -1799,6 +1865,10 @@ async function checkApprovals() {
 
 function renderApprovalQuestion(a) {
   const qs = (a.tool_input && a.tool_input.questions) || [];
+  // 同一次提问的所有问题卡共享一个 approval：回答任意一个后，其余卡片一并收起
+  const closeCards = () => {
+    document.querySelectorAll(`.qcard[data-approval="${a.id}"]`).forEach((n) => n.remove());
+  };
   for (const q of qs) {
     if (!q || !q.question) continue;
     const card = el('div', 'qcard');
@@ -1827,7 +1897,7 @@ function renderApprovalQuestion(a) {
             p_approval: a.id, p_status: 'allow', p_answer: opt.label,
           });
         } catch (e) { /* 忽略 */ }
-        card.remove();
+        closeCards();
       });
       opts.appendChild(b);
     }
@@ -1836,7 +1906,7 @@ function renderApprovalQuestion(a) {
       try {
         await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'deny' });
       } catch (e) { /* 忽略 */ }
-      card.remove();
+      closeCards();
     });
     opts.appendChild(cancel);
     card.appendChild(opts);
@@ -1850,7 +1920,7 @@ function renderApprovalQuestion(a) {
             p_approval: a.id, p_status: 'allow', p_answer: Array.from(picked).join('、'),
           });
         } catch (e) { /* 忽略 */ }
-        card.remove();
+        closeCards();
       });
       card.appendChild(okBtn);
     }
@@ -2334,8 +2404,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.1';
+const APP_VERSION = '0.12.2';
 const CHANGELOG = [
+  {
+    v: '0.12.2', date: '2026-11-30',
+    items: [
+      '会话历史里保留问题卡片：通过 AskUserQuestion 问过的问题显示当时的选项与已选答案',
+      '只保留意向/方案类提问（工具授权不进入历史）；未回答的问题标为「未回答」',
+      '手机上回答多问题时，回答后其余问题卡一并收起，避免残留',
+    ],
+  },
   {
     v: '0.12.1', date: '2026-11-30',
     items: [
