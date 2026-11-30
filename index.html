@@ -185,7 +185,10 @@
   .attach{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;
     color:var(--muted);font-size:19px;line-height:1;flex:none;font-family:inherit}
   .attach:active{background:#F3EFE7}
-  .imgpre{flex:none;display:flex;align-items:center;gap:9px;padding:8px 14px 0;background:var(--bg);position:relative;z-index:1}
+  .composer{flex:none;position:relative;z-index:1}
+  /* 附件托盘改为悬浮在输入栏上方：出现/消失不改变底部布局，避免 iOS 触摸命中区错位 */
+  .imgpre{position:absolute;left:0;right:0;bottom:100%;display:flex;align-items:center;gap:9px;
+    padding:8px 14px;background:var(--bg);border-top:1px solid var(--line);z-index:2}
   .imgpre img{height:48px;border-radius:9px;border:1px solid var(--line);display:block}
   .imglist{display:flex;gap:6px;overflow-x:auto;max-width:100%;flex:1}
   .imglist img{height:48px;border-radius:9px;border:1px solid var(--line);display:block;flex:none}
@@ -423,7 +426,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.0 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.8 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -493,16 +496,18 @@
   </div>
 </div>
 
-<div class="imgpre" id="imgPreview" style="display:none">
-  <div class="imglist" id="imgList"></div>
-  <button id="imgClear" aria-label="移除附件">×</button>
+<div class="composer">
+  <div class="imgpre" id="imgPreview" style="display:none">
+    <div class="imglist" id="imgList"></div>
+    <button id="imgClear" aria-label="移除附件">×</button>
+  </div>
+  <footer>
+    <button class="attach" id="attachBtn" aria-label="发送图片">＋</button>
+    <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv" multiple hidden>
+    <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
+    <button class="send" id="sendBtn">↑</button>
+  </footer>
 </div>
-<footer>
-  <button class="attach" id="attachBtn" aria-label="发送图片">＋</button>
-  <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv" multiple hidden>
-  <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
-  <button class="send" id="sendBtn">↑</button>
-</footer>
 
 <div id="scrim"></div>
 <aside id="drawer">
@@ -518,7 +523,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.12.0</button>
+    <button class="verbtn" id="logBtn">v0.12.8</button>
   </div>
 </aside>
 
@@ -2557,6 +2562,26 @@ $('fileInput').addEventListener('change', async (e) => {
   } catch (err) {
     addCost('文件读取失败：' + err.message);
   }
+  // iOS 从相册/文件选择器返回后，底部触摸命中区可能停留在旧布局：
+  // 让文件输入失焦并强制底部重排一次，刷新 hit-test 区域
+  try { e.target.blur(); } catch (_) {}
+  const foot = document.querySelector('footer');
+  if (foot) {
+    const prev = foot.style.display;
+    foot.style.display = 'none';
+    void foot.offsetHeight;
+    foot.style.display = prev;
+  }
+});
+// 兜底：iOS 偶发首次点击不聚焦输入框，touchend 时手动聚焦
+$('input').addEventListener('touchend', () => {
+  if (document.activeElement !== $('input')) {
+    try { $('input').focus({ preventScroll: true }); } catch (_) { $('input').focus(); }
+  }
+}, { passive: true });
+document.querySelector('.composer').addEventListener('click', (e) => {
+  if (e.target.closest('button, img, textarea')) return;
+  try { $('input').focus({ preventScroll: true }); } catch (_) { $('input').focus(); }
 });
 $('imgClear').addEventListener('click', () => {
   PENDING_IMAGES = [];
@@ -2577,8 +2602,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.7';
+const APP_VERSION = '0.12.8';
 const CHANGELOG = [
+  {
+    v: '0.12.8', date: '2026-11-30',
+    items: [
+      '修复手机抽屉/欢迎行的版本号写死为 v0.12.0：改为跟随 APP_VERSION',
+      '修复上传图片后输入框点不动：附件托盘改为悬浮层（不再改变底部布局），选择文件后强制重排，并加 touchend 聚焦兜底',
+    ],
+  },
   {
     v: '0.12.7', date: '2026-11-30',
     items: [
@@ -3257,6 +3289,8 @@ $('welcomeLog').addEventListener('click', (e) => {
   $('logModal').classList.remove('hidden');
 });
 $('setVer').textContent = '版本 v' + APP_VERSION;
+$('welcomeLog').textContent = 'v' + APP_VERSION + ' 更新日志';
+$('logBtn').textContent = 'v' + APP_VERSION;
 if (!$('projPath').textContent) $('projPath').textContent = 'v' + APP_VERSION;
 $('projPath').style.cursor = 'pointer';
 $('projPath').addEventListener('click', () => {
