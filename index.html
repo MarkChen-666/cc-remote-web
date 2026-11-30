@@ -426,7 +426,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.8 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.9 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -523,7 +523,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.12.8</button>
+    <button class="verbtn" id="logBtn">v0.12.9</button>
   </div>
 </aside>
 
@@ -2580,7 +2580,8 @@ $('input').addEventListener('touchend', () => {
   }
 }, { passive: true });
 document.querySelector('.composer').addEventListener('click', (e) => {
-  if (e.target.closest('button, img, textarea')) return;
+  // 只处理“点到底部空白处”本身：按钮、图片、输入框、隐藏文件输入的合成 click 都不处理
+  if (e.target !== e.currentTarget && e.target.tagName !== 'FOOTER') return;
   try { $('input').focus({ preventScroll: true }); } catch (_) { $('input').focus(); }
 });
 $('imgClear').addEventListener('click', () => {
@@ -2602,8 +2603,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.8';
+const APP_VERSION = '0.12.9';
 const CHANGELOG = [
+  {
+    v: '0.12.9', date: '2026-11-30',
+    items: [
+      '修复点击 + 上传按钮时误触输入框弹键盘：聚焦兜底只响应底部空白处的点击',
+      '补充本地回归：+ 按钮不聚焦、输入框可聚焦、上传图片后输入框仍可聚焦',
+    ],
+  },
   {
     v: '0.12.8', date: '2026-11-30',
     items: [
