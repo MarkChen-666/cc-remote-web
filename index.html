@@ -350,7 +350,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.1 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.2 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -446,7 +446,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.10.1</button>
+    <button class="verbtn" id="logBtn">v0.10.2</button>
   </div>
 </aside>
 
@@ -1007,7 +1007,6 @@ let refreshTimer = null;
 
 // ---- 滚动跟随：停在底部时自动跟新，往上翻时保持位置，结束后提示新回复 ----
 let stickBottom = true;
-let newMsgTimer = null;
 let suppressScrollTrack = false;
 
 function nearBottom(px = 90) {
@@ -1028,28 +1027,20 @@ function showNewMsg() {
   if (!stickBottom) $('newMsgBtn').classList.add('show');
 }
 
-function scheduleNewMsg() {
-  clearTimeout(newMsgTimer);
-  newMsgTimer = setTimeout(showNewMsg, 2200);
-}
-
 chat.addEventListener('scroll', () => {
   if (suppressScrollTrack) return;
   stickBottom = nearBottom();
-  if (stickBottom) {
-    hideNewMsg();
-    clearTimeout(newMsgTimer);
-  }
+  if (stickBottom) hideNewMsg();
 }, { passive: true });
 
 $('newMsgBtn').addEventListener('click', () => {
   stickBottom = true;
   hideNewMsg();
-  clearTimeout(newMsgTimer);
   chat.scrollTop = chat.scrollHeight;
 });
 
 function renderMessages(msgs, opts = {}) {
+  msgs = (msgs || []).filter((m) => m.role !== '__turn_end__'); // 只用于判断回合结束的标记
   const prevStick = stickBottom;
   const prevTop = chat.scrollTop;
   suppressScrollTrack = true;
@@ -1411,6 +1402,7 @@ async function refreshSession() {
     const fingerprint = lastMsg
       ? [msgs.length, lastMsg.sent_at || '', lastMsg.role || '', (lastMsg.content || '').length, lastMsg.tool_name || ''].join('|')
       : '0';
+    const turnEnded = !!(lastMsg && lastMsg.role === '__turn_end__');
     if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${state.sessionId.slice(0, 8)}`;
     if (!msgs || !msgs.length) return;
     if (newestId !== lastMsgId) {
@@ -1420,7 +1412,8 @@ async function refreshSession() {
       renderMessages(msgs);
       lastMsgId = newestId;
       if (stickBottom) hideNewMsg();
-      else if (!state.busy && fingerprint !== lastFingerprint) scheduleNewMsg(); // 电脑端发起的回复
+      // 只在整轮彻底结束（daemon 写入 __turn_end__）后提示，工具执行中不弹
+      else if (!state.busy && turnEnded && fingerprint !== lastFingerprint) showNewMsg();
     }
     lastFingerprint = fingerprint;
   } catch (e) {
@@ -1440,7 +1433,6 @@ async function openSession(s) {
   closeDrawer();
   stickBottom = true;
   hideNewMsg();
-  clearTimeout(newMsgTimer);
   chat.innerHTML = '';
   chat.appendChild(el('div', 'day', s.title || s.id.slice(0, 8)));
   try {
@@ -1629,7 +1621,6 @@ function newSession() {
   renderedCount = 0;
   stickBottom = true;
   hideNewMsg();
-  clearTimeout(newMsgTimer);
   $('projName').textContent = 'Claude Code';
   $('projPath').textContent = 'v' + APP_VERSION;
   chat.innerHTML = '';
@@ -1798,8 +1789,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.10.2';
 const CHANGELOG = [
+  {
+    v: '0.10.2', date: '2026-11-30',
+    items: [
+      '「新回复」提示改为整轮回复彻底结束后才出现，bash/edit 等工具执行过程中不再弹出',
+      '电脑端发起的回复同样按整轮结束判断（daemon 写入回合结束标记）',
+    ],
+  },
   {
     v: '0.10.1', date: '2026-11-30',
     items: [
