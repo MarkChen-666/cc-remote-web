@@ -171,8 +171,11 @@
   .imgpre img{height:48px;border-radius:9px;border:1px solid var(--line);display:block}
   .imglist{display:flex;gap:6px;overflow-x:auto;max-width:100%;flex:1}
   .imglist img{height:48px;border-radius:9px;border:1px solid var(--line);display:block;flex:none}
-  .filechip{font-size:12px;color:#4A463F;background:#fff;border:1px solid var(--line);
-    border-radius:9px;padding:7px 11px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filechip{display:flex;align-items:center;gap:6px;font-size:12px;color:#4A463F;background:#fff;
+    border:1px solid var(--line);border-radius:9px;padding:7px 8px 7px 11px;max-width:240px;flex:none}
+  .filechip .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:185px}
+  .filechip .fx{border:none;background:none;color:var(--faint);font-size:14px;line-height:1;
+    padding:2px 4px;font-family:inherit;flex:none}
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
@@ -397,7 +400,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.11.0 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.11.1 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -469,7 +472,6 @@
 
 <div class="imgpre" id="imgPreview" style="display:none">
   <div class="imglist" id="imgList"></div>
-  <span id="fileChip" class="filechip" style="display:none"></span>
   <button id="imgClear" aria-label="移除附件">×</button>
 </div>
 <footer>
@@ -493,7 +495,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.11.0</button>
+    <button class="verbtn" id="logBtn">v0.11.1</button>
   </div>
 </aside>
 
@@ -1332,16 +1334,16 @@ function handleEvent(ev) {
 async function send() {
   const input = $('input');
   const prompt = input.value.trim();
-  if ((!prompt && !PENDING_IMAGES.length && !PENDING_DOC) || state.busy) return;
+  if ((!prompt && !PENDING_IMAGES.length && !PENDING_DOCS.length) || state.busy) return;
   state.busy = true;
   $('sendBtn').disabled = true;
   input.value = '';
   autoGrow();
   const imgs = PENDING_IMAGES.slice();
-  const doc = PENDING_DOC;
+  const docs = PENDING_DOCS.slice();
   const fallbackText = imgs.length
     ? (imgs.length > 1 ? `[${imgs.length} 张图片]` : '[图片]')
-    : (doc ? '📄 ' + doc.name : '');
+    : (docs.length ? docs.map((d) => '📄 ' + d.name).join('、') : '');
   addUser(prompt || fallbackText, imgs[0] || null);
   LAST_SEND = { text: prompt, img: imgs[0] || null, ts: new Date().toISOString() };
   const txtEl = addAssistantShell();
@@ -1365,14 +1367,18 @@ async function send() {
         p_ultracode: !!SETTINGS.ultracode,
         p_images: imgs.length > 1 ? imgs : null,
         p_image: imgs.length === 1 ? imgs[0] : null, // 单图走旧字段，SQL 未升级也能用
-        p_file: doc ? doc.data : null,
-        p_file_name: doc ? doc.name : null,
-        p_file_mime: doc ? doc.mime : null,
+        p_file: docs.length === 1 ? docs[0].data : null,
+        p_file_name: docs.length === 1 ? docs[0].name : null,
+        p_file_mime: docs.length === 1 ? docs[0].mime : null,
+        ...(docs.length > 1
+          ? { p_files: docs.map((d) => ({ data: d.data, name: d.name, mime: d.mime })) }
+          : {}),
       });
     } catch (e) {
       // 云端还没执行对应的 SQL（旧版 cc_send 无新参数）时回退；带附件时不静默丢弃
+      if (docs.length > 1) throw new Error('多文件发送失败：请先在 CloudBase 执行 cloudbase-files-multi.sql');
       if (imgs.length) throw new Error('图片发送失败：云端可能还没执行 cloudbase-images.sql');
-      if (doc) throw new Error('文档发送失败：云端可能还没执行 cloudbase-file.sql');
+      if (docs.length === 1) throw new Error('文档发送失败：云端可能还没执行 cloudbase-file.sql');
       cmdId = await rpc('cc_send', sendArgs);
     }
     if (imgs.length) {
@@ -1381,11 +1387,10 @@ async function send() {
       renderPendingImages();
       $('imgPreview').style.display = 'none';
     }
-    if (doc) {
-      PENDING_DOC = null;
-      $('fileChip').textContent = '';
-      $('fileChip').style.display = 'none';
-      $('imgPreview').style.display = 'none';
+    if (docs.length) {
+      PENDING_DOCS = [];
+      renderPendingImages();
+      if (!PENDING_IMAGES.length) $('imgPreview').style.display = 'none';
     }
     currentCommandId = cmdId;
     if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
@@ -2162,7 +2167,7 @@ $('sendBtn').addEventListener('click', send);
 
 // ---- 附件上传：图片压缩后随指令发送；文档（PDF/Word/Excel/文本）原样上传 ----
 let PENDING_IMAGES = [];
-let PENDING_DOC = null;
+let PENDING_DOCS = [];
 
 function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
@@ -2215,12 +2220,33 @@ function renderPendingImages() {
       e.stopPropagation();
       PENDING_IMAGES.splice(idx, 1);
       renderPendingImages();
-      if (!PENDING_IMAGES.length && !PENDING_DOC) $('imgPreview').style.display = 'none';
     });
     wrap.append(im, x);
     box.appendChild(wrap);
   });
+  PENDING_DOCS.forEach((doc, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'filechip';
+    const name = document.createElement('span');
+    name.className = 'fname';
+    name.textContent = '📄 ' + doc.name;
+    const x = document.createElement('button');
+    x.className = 'fx';
+    x.textContent = '×';
+    x.setAttribute('aria-label', '移除文件');
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      PENDING_DOCS.splice(idx, 1);
+      renderPendingImages();
+    });
+    chip.append(name, x);
+    box.appendChild(chip);
+  });
+  $('imgPreview').style.display = (PENDING_IMAGES.length || PENDING_DOCS.length) ? 'flex' : 'none';
 }
+
+const MAX_DOCS = 5;
+const MAX_DOC_TOTAL = 8 * 1024 * 1024;
 
 $('attachBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', async (e) => {
@@ -2237,30 +2263,38 @@ $('fileInput').addEventListener('change', async (e) => {
       }
       PENDING_IMAGES.push(await compressImage(file));
     }
-    if (docs.length) {
-      const file = docs[0];
+    let total = PENDING_DOCS.reduce((s, d) => s + (d.size || 0), 0);
+    for (const file of docs) {
+      if (PENDING_DOCS.length >= MAX_DOCS) {
+        addCost(`最多同时上传 ${MAX_DOCS} 个文档`);
+        break;
+      }
       if (file.size > 6 * 1024 * 1024) {
-        addCost('文件超过 6MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
-        return;
+        addCost('文件超过 6MB（' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
+        continue;
+      }
+      if (total + file.size > MAX_DOC_TOTAL) {
+        addCost('多个文件总大小不能超过 8MB');
+        break;
       }
       const dataUrl = await readAsDataURL(file);
-      PENDING_DOC = { data: dataUrl, name: file.name || 'document', mime: file.type || 'application/octet-stream' };
-      $('fileChip').textContent = '📄 ' + PENDING_DOC.name;
-      $('fileChip').style.display = 'inline-block';
+      PENDING_DOCS.push({
+        data: dataUrl,
+        name: file.name || 'document',
+        mime: file.type || 'application/octet-stream',
+        size: file.size,
+      });
+      total += file.size;
     }
     renderPendingImages();
-    $('imgPreview').style.display = PENDING_IMAGES.length || PENDING_DOC ? 'flex' : 'none';
   } catch (err) {
     addCost('文件读取失败：' + err.message);
   }
 });
 $('imgClear').addEventListener('click', () => {
   PENDING_IMAGES = [];
-  PENDING_DOC = null;
+  PENDING_DOCS = [];
   renderPendingImages();
-  $('fileChip').textContent = '';
-  $('fileChip').style.display = 'none';
-  $('imgPreview').style.display = 'none';
 });
 function autoGrow() {
   const t = $('input');
@@ -2276,8 +2310,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const CHANGELOG = [
+  {
+    v: '0.11.1', date: '2026-11-30',
+    items: [
+      '支持同时上传多个文档（最多 5 个、总计 ≤8MB），每个文件可单独移除',
+      '修正附件预览区排版',
+      '文件转换提速：批量签名 + 并行上传 + 预览任务并行处理',
+    ],
+  },
   {
     v: '0.11.0', date: '2026-11-30',
     items: [
