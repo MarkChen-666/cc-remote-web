@@ -125,6 +125,7 @@
     text-align:left;font-family:inherit;width:100%}
   .qopt:active{background:#F3EFE7}
   .qopt.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .qopt.qcancel{color:var(--muted);text-align:center;font-size:12px;padding:7px 12px}
   .qolabel{font-size:13px;font-weight:650;color:var(--ink)}
   .qodesc{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.4}
   .qok{border:none;background:var(--accent);color:#fff;border-radius:10px;padding:9px;
@@ -325,7 +326,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.3 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.4 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -407,7 +408,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.9.3</button>
+    <button class="verbtn" id="logBtn">v0.9.4</button>
   </div>
 </aside>
 
@@ -524,6 +525,8 @@ function idleBlocked() {
   if (!$('logModal').classList.contains('hidden')) return true;
   if (document.body.classList.contains('kbd')) return true;
   if (document.activeElement && document.activeElement.id === 'input') return true;
+  if (state.busy) return true; // 发送/等待回复期间不算静置
+  if (chat.querySelector('.qcard')) return true; // 有待回答的问题卡片
   return false;
 }
 
@@ -1198,6 +1201,14 @@ function renderApprovalQuestion(a) {
       });
       opts.appendChild(b);
     }
+    const cancel = el('button', 'qopt qcancel', '取消（不回答）');
+    cancel.addEventListener('click', async () => {
+      try {
+        await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'deny' });
+      } catch (e) { /* 忽略 */ }
+      card.remove();
+    });
+    opts.appendChild(cancel);
     card.appendChild(opts);
     chat.appendChild(card);
   }
@@ -1256,6 +1267,9 @@ async function refreshSession() {
     if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${state.sessionId.slice(0, 8)}`;
     if (!msgs || !msgs.length) return;
     if (newestId !== lastMsgId) {
+      // 有新消息刷新 = 页面不是完全静置：重置计时；若已在陪伴模式则静默退出
+      lastActivity = Date.now();
+      if (idleActive) exitIdle({ welcome: false });
       renderMessages(msgs);
       lastMsgId = newestId;
     }
@@ -1586,13 +1600,24 @@ function autoGrow() {
   t.style.height = Math.min(t.scrollHeight, 250) + 'px';
 }
 $('input').addEventListener('input', autoGrow);
+$('input').addEventListener('input', () => { lastActivity = Date.now(); });
+$('input').addEventListener('blur', () => { lastActivity = Date.now(); }); // 退出输入框后重新计时
 $('input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.9.3';
+const APP_VERSION = '0.9.4';
 const CHANGELOG = [
+  {
+    v: '0.9.4', date: '2026-11-30',
+    items: [
+      'AskUserQuestion 等待改为 1 小时，回答前不会超时退出',
+      '问题卡片新增「取消（不回答）」',
+      '退出输入框后重新计时，不再立即进入陪伴模式',
+      '有新消息刷新时重置计时并退出陪伴模式；等待回复期间不进入',
+    ],
+  },
   {
     v: '0.9.3', date: '2026-11-30',
     items: [
