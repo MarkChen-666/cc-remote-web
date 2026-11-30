@@ -326,7 +326,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.4 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.5 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -408,7 +408,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.9.4</button>
+    <button class="verbtn" id="logBtn">v0.9.5</button>
   </div>
 </aside>
 
@@ -1607,8 +1607,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.9.4';
+const APP_VERSION = '0.9.5';
 const CHANGELOG = [
+  {
+    v: '0.9.5', date: '2026-11-30',
+    items: [
+      '退出 App 重进时自动终止所有未决的提问等待，不再占用 worker',
+    ],
+  },
   {
     v: '0.9.4', date: '2026-11-30',
     items: [
@@ -2190,6 +2196,8 @@ if ('serviceWorker' in navigator) {
   }
   const ok = await tryPin(PIN);
   if (ok) {
+    // 退出 App 重进：终止所有未决的提问等待，避免占用 worker 影响新任务
+    rpc('cc_cancel_pending_questions').catch(() => {});
     restoreLastSession(); // 恢复到上次打开的会话
   } else {
     $('pinModal').classList.remove('hidden');
