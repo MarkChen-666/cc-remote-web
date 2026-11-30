@@ -86,7 +86,7 @@
     position:relative;z-index:1;
   }
   body.kbd footer{padding-bottom:4px}
-  footer textarea{flex:1;min-height:42px;max-height:200px;border-radius:21px;border:1px solid var(--line);
+  footer textarea{flex:1;min-height:42px;max-height:250px;border-radius:21px;border:1px solid var(--line);
     background:#fff;padding:11px 15px;font-size:16px;font-family:inherit;outline:none;
     resize:none;line-height:1.35;overflow-y:auto}
   footer textarea:focus{border-color:var(--accent-line)}
@@ -265,7 +265,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.8 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.9 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -347,7 +347,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.8</button>
+    <button class="verbtn" id="logBtn">v0.8.9</button>
   </div>
 </aside>
 
@@ -1247,7 +1247,7 @@ function autoGrow() {
   const t = $('input');
   if (!t) return;
   t.style.height = 'auto';
-  t.style.height = Math.min(t.scrollHeight, 200) + 'px';
+  t.style.height = Math.min(t.scrollHeight, 250) + 'px';
 }
 $('input').addEventListener('input', autoGrow);
 $('input').addEventListener('keydown', (e) => {
@@ -1255,8 +1255,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.8';
+const APP_VERSION = '0.8.9';
 const CHANGELOG = [
+  {
+    v: '0.8.9', date: '2026-11-30',
+    items: ['输入框最大高度扩展到约 10 行'],
+  },
   {
     v: '0.8.8', date: '2026-11-30',
     items: [
