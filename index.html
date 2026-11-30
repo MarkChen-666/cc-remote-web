@@ -17,7 +17,7 @@
     --line:#E7E3DA;--accent:#D97757;--accent-deep:#B85F3E;--accent-soft:#FCF1EB;
     --accent-line:#EDD3C5;--green:#3E8E62;
   }
-  html{height:100%;background:var(--bg)}
+  html{height:100%;background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
   body{
     background:var(--bg);color:var(--ink);
     font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
@@ -98,6 +98,8 @@
   .attach:active{background:#F3EFE7}
   .imgpre{flex:none;display:flex;align-items:center;gap:9px;padding:8px 14px 0;background:var(--bg);position:relative;z-index:1}
   .imgpre img{height:48px;border-radius:9px;border:1px solid var(--line);display:block}
+  .imglist{display:flex;gap:6px;overflow-x:auto;max-width:100%;flex:1}
+  .imglist img{height:48px;border-radius:9px;border:1px solid var(--line);display:block;flex:none}
   .filechip{font-size:12px;color:#4A463F;background:#fff;border:1px solid var(--line);
     border-radius:9px;padding:7px 11px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
@@ -151,7 +153,8 @@
   .txt pre{background:#F7F5EF;border:1px solid var(--line);border-radius:10px;
     padding:10px;overflow-x:auto;margin:8px 0}
   .txt pre code{background:none;padding:0;font-size:12px;line-height:1.55}
-  .txt table{border-collapse:collapse;margin:8px 0;font-size:12.5px;display:block;overflow-x:auto}
+  .txt table{border-collapse:collapse;margin:8px 0;font-size:12.5px;display:block;overflow-x:auto;
+    font-family:inherit;-webkit-text-size-adjust:100%}
   .txt th,.txt td{border:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
   .txt th{background:#F7F5EF;font-weight:600}
   .txt blockquote{border-left:3px solid var(--accent-line);padding-left:10px;color:var(--muted);margin:8px 0}
@@ -252,7 +255,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.6 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.7 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -309,13 +312,13 @@
 </div>
 
 <div class="imgpre" id="imgPreview" style="display:none">
-  <img id="imgThumb" alt="待发送图片">
+  <div class="imglist" id="imgList"></div>
   <span id="fileChip" class="filechip" style="display:none"></span>
   <button id="imgClear" aria-label="移除附件">×</button>
 </div>
 <footer>
   <button class="attach" id="attachBtn" aria-label="发送图片">＋</button>
-  <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv" hidden>
+  <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv" multiple hidden>
   <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
   <button class="send" id="sendBtn">↑</button>
 </footer>
@@ -334,7 +337,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.6</button>
+    <button class="verbtn" id="logBtn">v0.8.7</button>
   </div>
 </aside>
 
@@ -539,16 +542,18 @@ function handleEvent(ev) {
 async function send() {
   const input = $('input');
   const prompt = input.value.trim();
-  if ((!prompt && !PENDING_IMAGE && !PENDING_DOC) || state.busy) return;
+  if ((!prompt && !PENDING_IMAGES.length && !PENDING_DOC) || state.busy) return;
   state.busy = true;
   $('sendBtn').disabled = true;
   input.value = '';
   autoGrow();
-  const img = PENDING_IMAGE;
+  const imgs = PENDING_IMAGES.slice();
   const doc = PENDING_DOC;
-  const fallbackText = img ? '[图片]' : (doc ? '📄 ' + doc.name : '');
-  addUser(prompt || fallbackText, img);
-  LAST_SEND = { text: prompt, img, ts: new Date().toISOString() };
+  const fallbackText = imgs.length
+    ? (imgs.length > 1 ? `[${imgs.length} 张图片]` : '[图片]')
+    : (doc ? '📄 ' + doc.name : '');
+  addUser(prompt || fallbackText, imgs[0] || null);
+  LAST_SEND = { text: prompt, img: imgs[0] || null, ts: new Date().toISOString() };
   const txtEl = addAssistantShell();
   // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
   if (state.sessionId && !refreshTimer) {
@@ -567,21 +572,22 @@ async function send() {
       cmdId = await rpc('cc_send', {
         ...sendArgs,
         p_ultracode: !!SETTINGS.ultracode,
-        p_image: img || null,
+        p_images: imgs.length > 1 ? imgs : null,
+        p_image: imgs.length === 1 ? imgs[0] : null, // 单图走旧字段，SQL 未升级也能用
         p_file: doc ? doc.data : null,
         p_file_name: doc ? doc.name : null,
         p_file_mime: doc ? doc.mime : null,
       });
     } catch (e) {
       // 云端还没执行对应的 SQL（旧版 cc_send 无新参数）时回退；带附件时不静默丢弃
-      if (img) throw new Error('图片发送失败：云端可能还没执行 cloudbase-image.sql');
+      if (imgs.length) throw new Error('图片发送失败：云端可能还没执行 cloudbase-images.sql');
       if (doc) throw new Error('文档发送失败：云端可能还没执行 cloudbase-file.sql');
       cmdId = await rpc('cc_send', sendArgs);
     }
-    if (img) {
-      PENDING_IMAGE = null;
-      PENDING_CACHE_IMG = img; // 等 session_id 拿到后写入本地缓存
-      $('imgThumb').src = '';
+    if (imgs.length) {
+      PENDING_IMAGES = [];
+      PENDING_CACHE_IMG = imgs[0]; // 等 session_id 拿到后写入本地缓存
+      renderPendingImages();
       $('imgPreview').style.display = 'none';
     }
     if (doc) {
@@ -1075,7 +1081,7 @@ $('dNew').addEventListener('click', newSession);
 $('sendBtn').addEventListener('click', send);
 
 // ---- 附件上传：图片压缩后随指令发送；文档（PDF/Word/Excel/文本）原样上传 ----
-let PENDING_IMAGE = null;
+let PENDING_IMAGES = [];
 let PENDING_DOC = null;
 
 function readAsDataURL(file) {
@@ -1111,42 +1117,55 @@ function compressImage(file) {
   });
 }
 
+const MAX_IMAGES = 10;
+
+function renderPendingImages() {
+  const box = $('imgList');
+  box.innerHTML = '';
+  for (const src of PENDING_IMAGES) {
+    const im = document.createElement('img');
+    im.src = src;
+    im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(src); });
+    box.appendChild(im);
+  }
+}
+
 $('attachBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', async (e) => {
-  const file = e.target.files && e.target.files[0];
+  const files = Array.from(e.target.files || []);
   e.target.value = '';
-  if (!file) return;
-  const isImage = (file.type || '').startsWith('image/');
+  if (!files.length) return;
+  const imgs = files.filter((f) => (f.type || '').startsWith('image/'));
+  const docs = files.filter((f) => !(f.type || '').startsWith('image/'));
   try {
-    if (isImage) {
-      PENDING_DOC = null;
-      PENDING_IMAGE = await compressImage(file);
-      $('imgThumb').src = PENDING_IMAGE;
-      $('imgThumb').style.display = 'block';
-      $('fileChip').style.display = 'none';
-    } else {
+    for (const file of imgs) {
+      if (PENDING_IMAGES.length >= MAX_IMAGES) {
+        addCost(`最多同时上传 ${MAX_IMAGES} 张图片`);
+        break;
+      }
+      PENDING_IMAGES.push(await compressImage(file));
+    }
+    if (docs.length) {
+      const file = docs[0];
       if (file.size > 6 * 1024 * 1024) {
         addCost('文件超过 6MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
         return;
       }
       const dataUrl = await readAsDataURL(file);
-      PENDING_IMAGE = null;
       PENDING_DOC = { data: dataUrl, name: file.name || 'document', mime: file.type || 'application/octet-stream' };
-      $('imgThumb').src = '';
-      $('imgThumb').style.display = 'none';
       $('fileChip').textContent = '📄 ' + PENDING_DOC.name;
       $('fileChip').style.display = 'inline-block';
     }
-    $('imgPreview').style.display = 'flex';
+    renderPendingImages();
+    $('imgPreview').style.display = PENDING_IMAGES.length || PENDING_DOC ? 'flex' : 'none';
   } catch (err) {
     addCost('文件读取失败：' + err.message);
   }
 });
 $('imgClear').addEventListener('click', () => {
-  PENDING_IMAGE = null;
+  PENDING_IMAGES = [];
   PENDING_DOC = null;
-  $('imgThumb').src = '';
-  $('imgThumb').style.display = 'block';
+  renderPendingImages();
   $('fileChip').textContent = '';
   $('fileChip').style.display = 'none';
   $('imgPreview').style.display = 'none';
@@ -1163,8 +1182,17 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.6';
+const APP_VERSION = '0.8.7';
 const CHANGELOG = [
+  {
+    v: '0.8.7', date: '2026-11-30',
+    items: [
+      '表格字体统一为正文样式',
+      '横竖屏切换不再放大字体（text-size-adjust 锁定 100%）',
+      '多图上传：一次最多 10 张，可多选，点缩略图查看大图',
+      '待发送的图片缩略图支持点击预览',
+    ],
+  },
   {
     v: '0.8.6', date: '2026-11-30',
     items: ['背景小人再上移 3%'],
