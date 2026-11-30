@@ -438,9 +438,9 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.11 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.12 更新日志</a></div>
   </main>
-  <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
+  <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -535,7 +535,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.12.11</button>
+    <button class="verbtn" id="logBtn">v0.12.12</button>
   </div>
 </aside>
 
@@ -1767,15 +1767,48 @@ function nearBottom(px = 90) {
 function scrollBottom(force) {
   if (!force && !stickBottom) return;
   stickBottom = true;
+  hideNewMsg();
   chat.scrollTop = chat.scrollHeight;
+}
+
+// 右下角小卡片：长距离上翻显示「回到底部」，有新回复时显示「新回复」
+let hasNewReply = false;
+
+function setNewMsgLabel(text, aria) {
+  const label = $('newMsgLabel');
+  if (label) label.textContent = text;
+  $('newMsgBtn').setAttribute('aria-label', aria);
 }
 
 function hideNewMsg() {
   $('newMsgBtn').classList.remove('show');
+  hasNewReply = false;
+}
+
+function farFromBottom() {
+  const gap = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+  return gap > Math.max(chat.clientHeight * 1.2, 520);
 }
 
 function showNewMsg() {
-  if (!stickBottom) $('newMsgBtn').classList.add('show');
+  if (stickBottom) return;
+  hasNewReply = true;
+  setNewMsgLabel('新回复', '有新回复，跳到最新消息');
+  $('newMsgBtn').classList.add('show');
+}
+
+function showBackToBottom() {
+  if (stickBottom) return;
+  setNewMsgLabel(hasNewReply ? '新回复' : '回到底部',
+    hasNewReply ? '有新回复，跳到最新消息' : '回到底部');
+  $('newMsgBtn').classList.add('show');
+}
+
+function updateNewMsgPill() {
+  if (stickBottom) { hideNewMsg(); return; }
+  if (hasNewReply) { showBackToBottom(); return; }
+  if (farFromBottom()) showBackToBottom();
+  else hideNewMsg();
 }
 
 // 重绘时按“当前视口顶部的那条消息”锚定，避免上方高度变化造成页面轻微跳动
@@ -1821,11 +1854,12 @@ chat.addEventListener('scroll', () => {
   if (suppressScrollTrack) return;
   if (userScrolling) {
     stickBottom = nearBottom();
-    if (stickBottom) hideNewMsg();
+    updateNewMsgPill();
     clearTimeout(userScrollTimer);
     userScrollTimer = setTimeout(() => { userScrolling = false; }, 300);
   } else if (nearBottom(4)) {
     stickBottom = true; // 非用户滚动恰好落到底部时恢复跟随
+    updateNewMsgPill();
   }
 }, { passive: true });
 
@@ -2657,8 +2691,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.11';
+const APP_VERSION = '0.12.12';
 const CHANGELOG = [
+  {
+    v: '0.12.12', date: '2026-11-30',
+    items: [
+      '长距离上翻历史时，右下角出现「回到底部」卡片；有新回复时同一卡片切换为「新回复」，点击回到底部',
+    ],
+  },
   {
     v: '0.12.11', date: '2026-11-30',
     items: [
