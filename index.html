@@ -198,7 +198,6 @@
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
   .imgview{position:absolute;inset:0;background:rgba(20,18,15,.94);z-index:120;display:flex;
-    -webkit-transform:translateZ(0);transform:translateZ(0);
     align-items:center;justify-content:center;padding:16px;
     opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s}
   .imgview.show{opacity:1;visibility:visible}
@@ -229,8 +228,7 @@
   /* 用 absolute 而不是 fixed：body 本身是 fixed 根容器，absolute 让预览层和聊天层
      共用同一套布局/触摸坐标，规避 iOS 旋转后 fixed 层触摸区域错位 */
   .fileview{position:absolute;inset:0;background:#1d1b18;color:#fff;z-index:130;display:flex;
-    flex-direction:column;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s;
-    -webkit-transform:translateZ(0);transform:translateZ(0)}
+    flex-direction:column;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s}
   .fileview.show{opacity:1;visibility:visible}
   .fvhead{flex:none;display:flex;align-items:center;gap:8px;
     padding:calc(8px + var(--safe-top, env(safe-area-inset-top))) 10px 8px;
@@ -1089,6 +1087,24 @@ function scheduleOverlayNudge() {
 window.addEventListener('orientationchange', scheduleOverlayNudge);
 window.addEventListener('resize', scheduleOverlayNudge);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleOverlayNudge);
+
+// 兜底：预览打开时，如果点击没有落在预览层上（iOS 旋转后命中区域失效导致“点透”），
+// 直接用这次点击关闭预览，避免卡死在预览里。正常点击预览层内部不受影响。
+document.addEventListener('click', (e) => {
+  const fv = fileViewer && fileViewer.v;
+  if (fv && fv.classList.contains('show') && !fv.contains(e.target)) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeFileViewer();
+    return;
+  }
+  const iv = document.getElementById('imgViewer');
+  if (iv && iv.classList.contains('show') && !iv.contains(e.target)) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeImageViewer();
+  }
+}, true);
 
 // 打开预览时记住聊天位置，退出时还原——避免查看图片后跳回最新消息
 function captureViewerAnchor() {
@@ -2537,8 +2553,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.5';
+const APP_VERSION = '0.12.6';
 const CHANGELOG = [
+  {
+    v: '0.12.6', date: '2026-11-30',
+    items: [
+      '修复 iOS 旋转后预览层整层点不动：点击“点透”到预览层外时自动关闭预览',
+      '移除预览层的强制合成 transform，减少 iOS 旋转后的图层异常',
+    ],
+  },
   {
     v: '0.12.5', date: '2026-11-30',
     items: [
