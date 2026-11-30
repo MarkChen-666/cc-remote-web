@@ -245,6 +245,9 @@
   .fvpage img{display:block;width:100%;height:auto;background:#fff}
   .fvpage .fph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     color:#8a847a;font-size:12px}
+  .fvclose{position:absolute;right:14px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:2;
+    border:none;border-radius:999px;padding:10px 18px;background:rgba(0,0,0,.62);color:#fff;
+    font-size:13px;font-weight:600;font-family:inherit;box-shadow:0 6px 18px -6px rgba(0,0,0,.5)}
   .fvfoot{flex:none;text-align:center;font-size:11.5px;color:#b9b2a7;
     padding:6px 12px calc(8px + env(safe-area-inset-bottom));
     background:rgba(29,27,24,.97);border-top:1px solid rgba(255,255,255,.1)}
@@ -565,7 +568,7 @@ marked.setOptions({ breaks: true, gfm: true });
 })();
 
 // iOS 的 env(safe-area-inset-top) 在旋转/独立模式下可能滞后为 0：
-// 预览页顶部按机型给一个竖屏安全区下限，避免返回按钮落进状态栏的触摸死区
+// 启动时按机型算一次并保持不变，避免旋转时预览页头部高度跳变导致触摸区错位
 (function () {
   function readEnvTop() {
     try {
@@ -580,21 +583,11 @@ marked.setOptions({ breaks: true, gfm: true });
       return 0;
     }
   }
-  function applySafeTop() {
-    const portrait = window.innerHeight >= window.innerWidth;
-    const iphone = /iPhone/.test(navigator.userAgent);
-    const h = Math.max(screen.width, screen.height);
-    let floor = 0;
-    if (portrait && iphone) floor = h >= 852 ? 59 : h >= 812 ? 47 : 20;
-    const top = Math.max(readEnvTop(), floor);
-    document.documentElement.style.setProperty('--safe-top', top + 'px');
-  }
-  applySafeTop();
-  window.addEventListener('orientationchange', () => setTimeout(applySafeTop, 300));
-  window.addEventListener('resize', () => setTimeout(applySafeTop, 300));
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', () => setTimeout(applySafeTop, 300));
-  }
+  const iphone = /iPhone/.test(navigator.userAgent);
+  const h = Math.max(screen.width, screen.height);
+  const floor = iphone ? (h >= 852 ? 59 : h >= 812 ? 47 : 20) : 0;
+  const top = Math.max(readEnvTop(), floor);
+  document.documentElement.style.setProperty('--safe-top', top + 'px');
 })();
 const CFG = { url: 'https://increasing-hornet-d8dbu867cb4db5.api.tcloudbasegateway.com/v1/rdb/rest', key: 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImExMzI4MmY4LThmMDktNDA4Ny1hNDhhLTMyMDllYzI1NzQwOCJ9.eyJpc3MiOiJodHRwczovL2luY3JlYXNpbmctaG9ybmV0LWQ4ZGJ1ODY3Y2I0ZGI1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsImV4cCI6NDA5OTU1MjcxMCwiaWF0IjoxNzk1ODY5NTEwLCJub25jZSI6IkpTZlh1MVZfVHppbHZLbUFMZWxCclEiLCJhdF9oYXNoIjoiSlNmWHUxVl9UemlsdkttQUxlbEJyUSIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.UZuiMjeJVz5ItKZecSs_YjWcyTHnDc4MQUMLSw9LPAW1T5JVzPAlFXv2-xyn8yOl7uyAvZPKT4lWKhaQW5eVbwtzlwxNBqZoZT71bUz4eDK9tZXmz4kejAds0yJMNZ224b7MrXBljuI5RCw9nGYfUoeOxUKWdHoun9DEQAqxIAB4kvGnlh2Qp0r2-9SOn37Uo38gPR31t2z0jnOfm9OXV5yrBX1RRFlkzN0r-LP5Ub5RoYbgSwlE8OF6ep4EY_Yuo3zXcyu37jd1K7P3xYjcOGkHJ2rgJi0UCIWiYw_xDTME4Ya81tN1u6COCm2eGpT-daUdairtWqkc76Lt1e2grQ' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
@@ -886,12 +879,22 @@ function openImageViewer(src) {
     const im = document.createElement('img');
     im.id = 'imgViewerImg';
     v.appendChild(im);
-    v.addEventListener('click', () => v.classList.remove('show'));
+    v.addEventListener('click', closeImageViewer);
     document.body.appendChild(v);
   }
+  imgViewerAnchor = captureViewerAnchor();
   document.getElementById('imgViewerImg').src = src;
   v.style.display = 'flex';
   requestAnimationFrame(() => v.classList.add('show'));
+}
+
+function closeImageViewer() {
+  const v = document.getElementById('imgViewer');
+  if (!v) return;
+  v.classList.remove('show');
+  const saved = imgViewerAnchor;
+  imgViewerAnchor = null;
+  restoreViewerAnchor(saved);
 }
 
 // ---- 文件卡片 / 全屏查看器 ----
@@ -905,6 +908,8 @@ let refreshingFiles = false;
 let fileViewer = null;
 let currentFile = null;
 let filePollTimer = null;
+let fileViewerAnchor = null;
+let imgViewerAnchor = null;
 
 function fmtBytes(n) {
   if (!n) return '';
@@ -1026,10 +1031,14 @@ function ensureFileViewer() {
   body.id = 'fvBody';
   const foot = el('div', 'fvfoot');
   foot.id = 'fvFoot';
-  v.append(head, body, foot);
+  // 右下角悬浮关闭：不依赖顶部状态栏区域，作为返回按钮的兜底
+  const closeBtn = el('button', 'fvclose', '关闭');
+  closeBtn.id = 'fvClose';
+  v.append(head, body, foot, closeBtn);
   document.body.appendChild(v);
   bindTap(back, closeFileViewer);
   bindTap(share, shareCurrentFile);
+  bindTap(closeBtn, closeFileViewer);
   fileViewer = { v, body, title, share, foot, observer: null, shareBlob: null, shareInfo: null };
   return fileViewer;
 }
@@ -1051,6 +1060,9 @@ function closeFileViewer() {
   fileViewer.shareBlob = null;
   fileViewer.shareInfo = null;
   currentFile = null;
+  const saved = fileViewerAnchor;
+  fileViewerAnchor = null;
+  restoreViewerAnchor(saved);
 }
 
 // iOS 旋转后 fixed 层的触摸坐标可能还停在旧视口（WebKit bug 191872 / OpenRadar 11207363）：
@@ -1059,8 +1071,12 @@ function nudgeOpenOverlays() {
   const nodes = [fileViewer && fileViewer.v, document.getElementById('imgViewer')];
   for (const n of nodes) {
     if (!n || !n.classList.contains('show')) continue;
-    n.style.transform = 'translateZ(0) rotate(0.0001deg)';
-    setTimeout(() => { n.style.transform = ''; }, 80);
+    const scroller = n.querySelector('.fvbody');
+    const top = scroller ? scroller.scrollTop : 0;
+    n.style.display = 'none';
+    void n.offsetHeight; // 强制整棵子树重新布局，重建触摸命中区域
+    n.style.display = 'flex';
+    if (scroller) scroller.scrollTop = top;
   }
 }
 let overlayNudgeTimer = null;
@@ -1074,8 +1090,33 @@ window.addEventListener('orientationchange', scheduleOverlayNudge);
 window.addEventListener('resize', scheduleOverlayNudge);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleOverlayNudge);
 
+// 打开预览时记住聊天位置，退出时还原——避免查看图片后跳回最新消息
+function captureViewerAnchor() {
+  if (stickBottom) return null;
+  const a = captureAnchor();
+  return a ? { key: a.key, offset: a.offset, top: chat.scrollTop } : { key: '', offset: 0, top: chat.scrollTop };
+}
+
+function restoreViewerAnchor(saved) {
+  if (!saved) return;
+  suppressScrollTrack = true;
+  stickBottom = false;
+  const node = saved.key
+    ? Array.from(chat.children).find((n) => n.dataset && n.dataset.mkey === saved.key)
+    : null;
+  if (node && node.getClientRects().length) {
+    const top = chat.getBoundingClientRect().top;
+    const cur = node.getBoundingClientRect().top - top;
+    chat.scrollTop += cur - saved.offset;
+  } else {
+    chat.scrollTop = saved.top;
+  }
+  setTimeout(() => { suppressScrollTrack = false; }, 150);
+}
+
 async function openFileViewer(id, name) {
   if (idleActive) exitIdle({ welcome: false });
+  fileViewerAnchor = captureViewerAnchor();
   const v = ensureFileViewer();
   currentFile = { id, name: name || '文件', meta: null, attempts: 0, refreshed: false };
   v.title.textContent = currentFile.name;
@@ -2496,8 +2537,17 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.4';
+const APP_VERSION = '0.12.5';
 const CHANGELOG = [
+  {
+    v: '0.12.5', date: '2026-11-30',
+    items: [
+      '预览页新增右下角悬浮「关闭」按钮，不依赖顶部状态栏区域，保证随时能退出',
+      '预览页顶部安全区固定为启动时的值，旋转不再改变头部高度，避免触摸区错位',
+      '旋转/尺寸变化后强制预览层重新布局，重建触摸命中区域',
+      '修复从历史打开图片退出后聊天跳回最新消息：退出时恢复原来的阅读位置',
+    ],
+  },
   {
     v: '0.12.4', date: '2026-11-30',
     items: [
