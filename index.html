@@ -438,7 +438,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.0 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.1 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -535,7 +535,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.0</button>
+    <button class="verbtn" id="logBtn">v0.13.1</button>
   </div>
 </aside>
 
@@ -604,7 +604,7 @@ marked.setOptions({ breaks: true, gfm: true });
   const top = Math.max(readEnvTop(), floor);
   document.documentElement.style.setProperty('--safe-top', top + 'px');
 })();
-const CFG = { url: 'https://increasing-hornet-d8dbu867cb4db5.api.tcloudbasegateway.com/v1/rdb/rest', key: 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImExMzI4MmY4LThmMDktNDA4Ny1hNDhhLTMyMDllYzI1NzQwOCJ9.eyJpc3MiOiJodHRwczovL2luY3JlYXNpbmctaG9ybmV0LWQ4ZGJ1ODY3Y2I0ZGI1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsImV4cCI6NDA5OTU1MjcxMCwiaWF0IjoxNzk1ODY5NTEwLCJub25jZSI6IkpTZlh1MVZfVHppbHZLbUFMZWxCclEiLCJhdF9oYXNoIjoiSlNmWHUxVl9UemlsdkttQUxlbEJyUSIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJpbmNyZWFzaW5nLWhvcm5ldC1kOGRidTg2N2NiNGRiNSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.UZuiMjeJVz5ItKZecSs_YjWcyTHnDc4MQUMLSw9LPAW1T5JVzPAlFXv2-xyn8yOl7uyAvZPKT4lWKhaQW5eVbwtzlwxNBqZoZT71bUz4eDK9tZXmz4kejAds0yJMNZ224b7MrXBljuI5RCw9nGYfUoeOxUKWdHoun9DEQAqxIAB4kvGnlh2Qp0r2-9SOn37Uo38gPR31t2z0jnOfm9OXV5yrBX1RRFlkzN0r-LP5Ub5RoYbgSwlE8OF6ep4EY_Yuo3zXcyu37jd1K7P3xYjcOGkHJ2rgJi0UCIWiYw_xDTME4Ya81tN1u6COCm2eGpT-daUdairtWqkc76Lt1e2grQ' };
+const CFG = { url: '__CLOUDBASE_URL__', key: '__SUPABASE_KEY__' };
 const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
 const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
 const SETTINGS = (() => {
@@ -1555,13 +1555,21 @@ async function send() {
   $('sendBtn').disabled = true;
   input.value = '';
   autoGrow();
-  const imgs = PENDING_IMAGES.slice();
+  // 附件托盘可能先用原图占位、压缩仍在后台跑；发送前等压缩图补齐
+  if (PENDING_COMPRESSING > 0) {
+    try { await PENDING_COMPRESS; } catch (e) { /* 单张失败已单独提示 */ }
+  }
+  const imgs = PENDING_IMAGES.filter((s) => typeof s === 'string' && s.startsWith('data:'));
   const docs = PENDING_DOCS.slice();
   const fallbackText = imgs.length
     ? (imgs.length > 1 ? `[${imgs.length} 张图片]` : '[图片]')
     : (docs.length ? docs.map((d) => '📄 ' + d.name).join('、') : '');
-  addUser(prompt || fallbackText, imgs[0] || null);
-  LAST_SEND = { text: prompt, img: imgs[0] || null, ts: new Date().toISOString() };
+  // 手机端气泡直接显示原图（原格式，零转码）；压缩图只用于模型输入与刷新后的缓存
+  const firstOrig = PENDING_ORIGINALS.find((o) => o && o.file && o.url);
+  const displayImg = firstOrig ? firstOrig.url : (imgs[0] || null);
+  if (firstOrig && prompt) SESSION_ORIGINAL_IMGS[prompt] = firstOrig.url;
+  addUser(prompt || fallbackText, displayImg);
+  LAST_SEND = { text: prompt, img: displayImg, ts: new Date().toISOString() };
   const txtEl = addAssistantShell();
   // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
   if (state.sessionId && !refreshTimer) {
@@ -1580,7 +1588,7 @@ async function send() {
     const originals = [];
     let originalTotal = 0;
     for (const o of PENDING_ORIGINALS) {
-      if (!o || !o.file) continue;
+      if (!o || !o.send || !o.file) continue;
       if (originalTotal + (o.size || 0) > MAX_ORIGINAL_TOTAL) {
         addCost('原图总大小超过 40MB，超出部分仅发送压缩图');
         break;
@@ -1629,9 +1637,21 @@ async function send() {
       }
     }
     if (imgs.length) {
+      // 首图原图 URL 已交给聊天气泡，其余原图 URL 释放掉
+      for (const o of PENDING_ORIGINALS) {
+        if (o && o.url && o.url !== displayImg) {
+          try { URL.revokeObjectURL(o.url); } catch (_) {}
+        }
+      }
       PENDING_IMAGES = [];
       PENDING_ORIGINALS = [];
-      PENDING_CACHE_IMG = imgs[0]; // 等 session_id 拿到后写入本地缓存
+      if (state.sessionId) {
+        // 已有会话：立即写缓存，避免首次刷新早于缓存写入导致气泡图片消失
+        cacheImage(state.sessionId, imgs[0], prompt);
+        PENDING_CACHE_IMG = null;
+      } else {
+        PENDING_CACHE_IMG = imgs[0]; // 新会话：等 session_id 拿到后再写
+      }
       renderPendingImages();
       $('imgPreview').style.display = 'none';
     }
@@ -1941,7 +1961,8 @@ function renderMessages(msgs, opts = {}) {
     const raw = imgs[ci];
     const c = typeof raw === 'string' ? { text: '', img: raw } : raw;
     if (!c.text || m.content === c.text || m.content === '[图片]') {
-      imgMap[i] = c.img;
+      // 本次会话里优先显示原图（objectURL），压缩图只作为模型输入与重载后的缓存
+      imgMap[i] = (c.text && SESSION_ORIGINAL_IMGS[c.text]) ? SESSION_ORIGINAL_IMGS[c.text] : c.img;
       ci -= 1;
     }
   }
@@ -2018,6 +2039,8 @@ function finishRender(prevStick, prevTop, opts, anchor, keyMap) {
 
 let PENDING_CACHE_IMG = null;
 let LAST_SEND = null; // {text, img, ts}：本次发送内容，失败时连同错误一起入历史
+// 本会话内已发送原图的 objectURL（按发送文本索引）：手机端直接按原格式显示，不做 JPEG 转码
+let SESSION_ORIGINAL_IMGS = Object.create(null);
 
 function cacheError(sid, text) {
   if (!text) return;
@@ -2268,7 +2291,15 @@ async function refreshSession() {
   }
 }
 
+function clearSessionOriginalImgs() {
+  for (const k in SESSION_ORIGINAL_IMGS) {
+    try { URL.revokeObjectURL(SESSION_ORIGINAL_IMGS[k]); } catch (_) {}
+  }
+  SESSION_ORIGINAL_IMGS = Object.create(null);
+}
+
 async function openSession(s) {
+  clearSessionOriginalImgs();
   state.sessionId = s.id;
   try {
     localStorage.setItem('cc_last_session', JSON.stringify({ id: s.id, title: s.title, mtime: s.mtime }));
@@ -2503,6 +2534,7 @@ document.addEventListener('touchend', (e) => {
 }, {passive: true});
 document.addEventListener('touchcancel', () => { edgeSwipe = null; }, {passive: true});
 function newSession() {
+  clearSessionOriginalImgs();
   state.sessionId = null;
   try { localStorage.removeItem('cc_last_session'); } catch (e) { /* 忽略 */ }
   if (refreshTimer) clearInterval(refreshTimer);
@@ -2567,8 +2599,12 @@ $('sendBtn').addEventListener('click', send);
 // ---- 附件上传：图片压缩后随指令发送；文档（PDF/Word/Excel/文本）原样上传 ----
 let PENDING_IMAGES = [];
 let PENDING_DOCS = [];
-// 原图与压缩图按索引对齐：压缩图用于模型视觉/快速预览，原图用于质量与元数据
+// 原图与压缩图按索引对齐：压缩图用于模型视觉，原图用于质量、元数据与手机端显示
+// 每一项：{file, name, mime, size, url(objectURL), send(是否随指令上传原图)}
 let PENDING_ORIGINALS = [];
+// 后台压缩任务链与进行中计数：托盘先用原图占位，压缩完成后原位替换成 JPEG 数据
+let PENDING_COMPRESS = Promise.resolve();
+let PENDING_COMPRESSING = 0;
 const MAX_ORIGINAL_EACH = 20 * 1024 * 1024;
 const MAX_ORIGINAL_TOTAL = 40 * 1024 * 1024;
 
@@ -2622,13 +2658,17 @@ function renderPendingImages() {
     const wrap = document.createElement('div');
     wrap.className = 'thumbwrap';
     const im = document.createElement('img');
-    im.src = src;
-    im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(src); });
+    const orig = PENDING_ORIGINALS[idx];
+    const show = (orig && orig.url) ? orig.url : src;
+    im.src = show;
+    im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(show); });
     const x = document.createElement('button');
     x.className = 'thumbx';
     x.textContent = '×';
     x.addEventListener('click', (e) => {
       e.stopPropagation();
+      const gone = PENDING_ORIGINALS[idx];
+      if (gone && gone.url) { try { URL.revokeObjectURL(gone.url); } catch (_) {} }
       PENDING_IMAGES.splice(idx, 1);
       PENDING_ORIGINALS.splice(idx, 1);
       renderPendingImages();
@@ -2674,22 +2714,44 @@ $('fileInput').addEventListener('change', async (e) => {
         addCost(`最多同时上传 ${MAX_IMAGES} 张图片`);
         break;
       }
-      const compressed = await compressImage(file);
-      PENDING_IMAGES.push(compressed);
+      // 先用原图 objectURL 占位：托盘立即按原格式显示，JPEG 压缩在后台完成后原位替换
       let original = null;
       try {
         const name = file.name || ('原图-' + Date.now() + '.jpg');
         const mime = file.type || originalMime(name);
         const size = file.size || 0;
+        const url = URL.createObjectURL(file);
+        original = { file, name, mime, size, url, send: size > 0 };
         if (size > MAX_ORIGINAL_EACH) {
+          original.send = false;
           addCost('原图「' + name + '」超过 20MB，本次仅发送压缩图');
-        } else if (size > 0) {
-          original = { file, name, mime, size };
         }
       } catch (err) {
         original = null;
       }
+      PENDING_IMAGES.push(original ? original.url : '');
       PENDING_ORIGINALS.push(original);
+      renderPendingImages();
+      PENDING_COMPRESSING += 1;
+      PENDING_COMPRESS = PENDING_COMPRESS.then(async () => {
+        try {
+          const compressed = await compressImage(file);
+          const idx = PENDING_ORIGINALS.indexOf(original);
+          if (idx >= 0) PENDING_IMAGES[idx] = compressed;
+        } catch (err) {
+          const idx = original
+            ? PENDING_ORIGINALS.indexOf(original)
+            : PENDING_IMAGES.findIndex((s) => !s || !String(s).startsWith('data:'));
+          if (idx >= 0) {
+            PENDING_IMAGES.splice(idx, 1);
+            PENDING_ORIGINALS.splice(idx, 1);
+          }
+          addCost('图片读取失败：' + (err && err.message ? err.message : err));
+        } finally {
+          PENDING_COMPRESSING -= 1;
+          renderPendingImages();
+        }
+      });
     }
     let total = PENDING_DOCS.reduce((s, d) => s + (d.size || 0), 0);
     for (const file of docs) {
@@ -2741,6 +2803,9 @@ document.querySelector('.composer').addEventListener('click', (e) => {
   try { $('input').focus({ preventScroll: true }); } catch (_) { $('input').focus(); }
 });
 $('imgClear').addEventListener('click', () => {
+  for (const o of PENDING_ORIGINALS) {
+    if (o && o.url) { try { URL.revokeObjectURL(o.url); } catch (_) {} }
+  }
   PENDING_IMAGES = [];
   PENDING_DOCS = [];
   PENDING_ORIGINALS = [];
@@ -2760,8 +2825,17 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 const CHANGELOG = [
+  {
+    v: '0.13.1', date: '2026-11-30',
+    items: [
+      '修复手机端用户气泡里出现内部原图提示块（含文件编号）的问题：电脑端同步时不再把这行内部说明当作聊天内容',
+      '修复发送图片/文档后附件托盘偶发未清空的竞态：已有会话发送后立即写入图片缓存，不必等拿回会话 ID',
+      '手机端聊天与附件托盘直接按原格式显示照片（HEIC/JPEG 不再先转 JPEG）：选图后立即出现，JPEG 压缩只在后台生成、仅用于模型视觉输入',
+      '原图文件卡在上传处理期间显示「转换中…」，完成后自动变为可打开/分享',
+    ],
+  },
   {
     v: '0.13.0', date: '2026-11-30',
     items: [
