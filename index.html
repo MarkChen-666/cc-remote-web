@@ -265,7 +265,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.9 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.0 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -347,7 +347,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.9</button>
+    <button class="verbtn" id="logBtn">v0.9.0</button>
   </div>
 </aside>
 
@@ -910,13 +910,17 @@ function renderApproval(a) {
   chat.scrollTop = chat.scrollHeight;
 }
 
+let refreshing = false;
+
 async function refreshSession() {
+  if (refreshing) return; // 防止并发刷新叠加渲染，卡住主线程
+  refreshing = true;
   const dbg = $('dbg');
-  if (!state.sessionId) {
-    if (dbg) dbg.textContent = '刷新: 无 sessionId';
-    return;
-  }
   try {
+    if (!state.sessionId) {
+      if (dbg) dbg.textContent = '刷新: 无 sessionId';
+      return;
+    }
     const msgs = await rpc('cc_list_messages', { p_session: state.sessionId });
     const newestId = msgs && msgs.length ? msgs[msgs.length - 1].id : 0;
     if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${state.sessionId.slice(0, 8)}`;
@@ -927,6 +931,8 @@ async function refreshSession() {
     }
   } catch (e) {
     if (dbg) dbg.textContent = '刷新失败: ' + String(e.message || e).slice(0, 80);
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -1255,8 +1261,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.9';
+const APP_VERSION = '0.9.0';
 const CHANGELOG = [
+  {
+    v: '0.9.0', date: '2026-11-30',
+    items: [
+      '加固：回到前台时自动清理残留覆盖层（图片查看/设置面板/重命名弹窗）',
+      '加固：会话刷新防并发，避免长会话重复渲染卡住主线程',
+    ],
+  },
   {
     v: '0.8.9', date: '2026-11-30',
     items: ['输入框最大高度扩展到约 10 行'],
@@ -1760,6 +1773,10 @@ $('setLogLink').addEventListener('click', (e) => {
 // 从后台/锁屏回来时立即刷新（iOS 会冻结 JS）
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
+    // 回到前台时清理可能残留的覆盖层，避免点击被挡
+    document.querySelectorAll('.imgview.show').forEach((v) => v.classList.remove('show'));
+    $('setPanel').classList.remove('open');
+    $('renameModal').classList.add('hidden');
     if (state.sessionId) refreshSession();
     pullSettings(); // 回到前台时同步电脑设置
   }
