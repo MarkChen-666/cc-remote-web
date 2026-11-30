@@ -126,6 +126,12 @@
   .tool .tm{font-size:10.5px;color:var(--faint);margin-top:1px}
   .tok{margin-left:auto;font-size:11px;color:var(--green);font-weight:600;flex:none}
   .cost{font-size:10.5px;color:var(--faint);text-align:center;padding:1px 0 3px}
+  .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));
+    transform:translate(-50%,8px);background:rgba(31,30,29,.92);color:#fff;
+    font-size:12.5px;line-height:1.4;padding:8px 14px;border-radius:999px;
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;
+    max-width:86vw;text-align:center;box-shadow:0 10px 24px -10px rgba(0,0,0,.4)}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
   .msgtime{font-size:10px;color:var(--faint);margin:1px 4px}
   .approve{background:#FCF1EB;border:1px solid #EDD3C5;border-radius:16px;padding:13px 14px;margin:6px 0}
   .qcard{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:14px;
@@ -182,6 +188,8 @@
   .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
     color:#fff;font-size:17px;flex:none;font-weight:700}
   .send:disabled{opacity:.45}
+  .send.stop{background:#3A3833;font-size:15px}
+  .send.stop.cancelling{opacity:.5}
   .attach{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;
     color:var(--muted);font-size:19px;line-height:1;flex:none;font-family:inherit}
   .attach:active{background:#F3EFE7}
@@ -438,7 +446,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.2 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.3 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -535,7 +543,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.2</button>
+    <button class="verbtn" id="logBtn">v0.13.3</button>
   </div>
 </aside>
 
@@ -1500,6 +1508,20 @@ function addCost(text) {
   scrollBottom();
 }
 
+// 浮动提示：不随聊天重绘消失（暂停等瞬时状态用它）
+let toastEl = null;
+let toastTimer = null;
+function showToast(text) {
+  if (!toastEl) {
+    toastEl = el('div', 'toast');
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
 function handleEvent(ev) {
   const p = ev.payload || {};
   if (p.type === 'text' && p.text) {
@@ -1529,6 +1551,15 @@ function handleEvent(ev) {
       addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
     }
   } else if (p.type === 'result') {
+    if (p.subtype === 'cancelled') {
+      showToast('⏸ 当前任务已暂停');
+      LAST_SEND = null;
+      // 还没产出任何文字时，去掉空的 Claude 气泡
+      const msgs = chat.querySelectorAll('.msg');
+      const last = msgs[msgs.length - 1];
+      const t = last && last.querySelector('.txt');
+      if (last && t && !t.textContent.trim()) last.remove();
+    }
     collapseTurnTools();
     // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
     if (p.session_id) {
@@ -1547,12 +1578,69 @@ function handleEvent(ev) {
   }
 }
 
+let cmdRunning = false;
+let cmdWatchTimer = null;
+
+function setSendState(running) {
+  const btn = $('sendBtn');
+  if (!btn) return;
+  btn.disabled = false;
+  btn.classList.toggle('stop', !!running);
+  if (!running) {
+    btn.classList.remove('cancelling');
+    delete btn.dataset.cancelling;
+  }
+  btn.textContent = running ? '⏸' : '↑';
+  btn.setAttribute('aria-label', running ? '暂停当前任务' : '发送');
+}
+
+function stopCmdWatch() {
+  if (cmdWatchTimer) { clearInterval(cmdWatchTimer); cmdWatchTimer = null; }
+  cmdRunning = false;
+}
+
+// 任务可能比事件轮询（60 秒）更久：持续查命令状态，结束后再把按钮恢复成发送
+function watchCommand(cmdId) {
+  stopCmdWatch();
+  cmdRunning = true;
+  setSendState(true);
+  const tick = async () => {
+    try {
+      const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
+      const st = meta && meta.status;
+      if (!meta || st === 'done' || st === 'failed' || st === 'cancelled') {
+        stopCmdWatch();
+        if (currentCommandId === cmdId) currentCommandId = null;
+        setSendState(false);
+        if (st === 'cancelled') showToast('⏸ 当前任务已暂停');
+      }
+    } catch (e) { /* 网络抖动：下次再查 */ }
+  };
+  tick();
+  cmdWatchTimer = setInterval(tick, 3000);
+}
+
+async function cancelCurrentTask() {
+  if (!currentCommandId) { stopCmdWatch(); setSendState(false); return; }
+  const btn = $('sendBtn');
+  if (btn.dataset.cancelling === '1') return;
+  btn.dataset.cancelling = '1';
+  btn.classList.add('cancelling');
+  try {
+    await rpc('cc_cancel_command', { p_command: currentCommandId });
+  } catch (e) {
+    showToast('暂停失败：' + (e.message || e));
+    btn.classList.remove('cancelling');
+    delete btn.dataset.cancelling;
+  }
+}
+
 async function send() {
   const input = $('input');
   const prompt = input.value.trim();
   if ((!prompt && !PENDING_IMAGES.length && !PENDING_DOCS.length) || state.busy) return;
   state.busy = true;
-  $('sendBtn').disabled = true;
+  setSendState(true);
   input.value = '';
   autoGrow();
   // 附件托盘可能先用原图占位、压缩仍在后台跑；发送前等压缩图补齐
@@ -1709,7 +1797,15 @@ async function send() {
     handleSendError('发送失败：' + err.message);
   } finally {
     state.busy = false;
-    $('sendBtn').disabled = false;
+    if (gotFinal) {
+      stopCmdWatch();
+      setSendState(false);
+    } else if (currentCommandId) {
+      // 事件轮询 60 秒超时但任务仍在跑：按钮保持暂停，直到命令真正结束
+      watchCommand(currentCommandId);
+    } else {
+      setSendState(false);
+    }
     if (state.sessionId && !refreshTimer) {
       refreshTimer = setInterval(refreshSession, 3000);
     }
@@ -2594,7 +2690,10 @@ $('menuBtn').addEventListener('click', openDrawer);
 $('scrim').addEventListener('click', closeDrawer);
 $('newBtn').addEventListener('click', newSession);
 $('dNew').addEventListener('click', newSession);
-$('sendBtn').addEventListener('click', send);
+$('sendBtn').addEventListener('click', () => {
+  if (state.busy || cmdRunning) { cancelCurrentTask(); return; }
+  send();
+});
 
 // ---- 附件上传：图片压缩后随指令发送；文档（PDF/Word/Excel/文本）原样上传 ----
 let PENDING_IMAGES = [];
@@ -2825,8 +2924,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.2';
+const APP_VERSION = '0.13.3';
 const CHANGELOG = [
+  {
+    v: '0.13.3', date: '2026-11-30',
+    items: [
+      '发送键在执行期间变为暂停键（同一位置）：点击可停止当前任务，任务结束后自动恢复为发送键',
+      '暂停会终止电脑端的 SDK 进程，无法从中断处续跑，可重新发送；暂停/失败提示以浮动提示显示',
+      '需要先在 CloudBase 执行 docs/cloudbase-cancel.sql（取消标志与两个 RPC）',
+    ],
+  },
   {
     v: '0.13.2', date: '2026-11-30',
     items: [
