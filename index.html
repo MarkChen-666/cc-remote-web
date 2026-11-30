@@ -130,6 +130,7 @@
   .qodesc{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.4}
   .qok{border:none;background:var(--accent);color:#fff;border-radius:10px;padding:9px;
     font-size:13px;font-weight:600;font-family:inherit}
+  .qok:disabled{opacity:.45}
   .approve .ah{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:650;color:var(--accent-deep)}
   .approve .ab{font-size:12.5px;color:#8A6A5B;margin-top:6px;line-height:1.5;word-break:break-all;max-height:80px;overflow-y:auto}
   .approve .arow{display:flex;gap:8px;margin-top:11px;align-items:center}
@@ -326,7 +327,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.5 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.9.6 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -408,7 +409,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.9.5</button>
+    <button class="verbtn" id="logBtn">v0.9.6</button>
   </div>
 </aside>
 
@@ -1187,11 +1188,22 @@ function renderApprovalQuestion(a) {
     if (q.header) card.appendChild(el('div', 'qhead', q.header));
     card.appendChild(el('div', 'qtext', q.question));
     const opts = el('div', 'qopts');
+    const multi = !!q.multiSelect;
+    const picked = new Set();
+    let okBtn = null;
+    const updateOk = () => { if (okBtn) okBtn.disabled = picked.size === 0; };
     for (const opt of q.options || []) {
       const b = el('button', 'qopt');
       b.appendChild(el('div', 'qolabel', opt.label || ''));
       if (opt.description) b.appendChild(el('div', 'qodesc', opt.description));
       b.addEventListener('click', async () => {
+        if (multi) {
+          if (picked.has(opt.label)) picked.delete(opt.label);
+          else picked.add(opt.label);
+          b.classList.toggle('sel', picked.has(opt.label));
+          updateOk();
+          return;
+        }
         try {
           await rpc('cc_resolve_approval', {
             p_approval: a.id, p_status: 'allow', p_answer: opt.label,
@@ -1210,6 +1222,20 @@ function renderApprovalQuestion(a) {
     });
     opts.appendChild(cancel);
     card.appendChild(opts);
+    if (multi) {
+      okBtn = el('button', 'qok', '确认选择');
+      okBtn.disabled = true;
+      okBtn.addEventListener('click', async () => {
+        if (!picked.size) return;
+        try {
+          await rpc('cc_resolve_approval', {
+            p_approval: a.id, p_status: 'allow', p_answer: Array.from(picked).join('、'),
+          });
+        } catch (e) { /* 忽略 */ }
+        card.remove();
+      });
+      card.appendChild(okBtn);
+    }
     chat.appendChild(card);
   }
   chat.scrollTop = chat.scrollHeight;
@@ -1607,8 +1633,12 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.9.5';
+const APP_VERSION = '0.9.6';
 const CHANGELOG = [
+  {
+    v: '0.9.6', date: '2026-11-30',
+    items: ['修复问题卡片多选：点击切换选中，按「确认选择」才提交（多选答案用顿号连接）'],
+  },
   {
     v: '0.9.5', date: '2026-11-30',
     items: [
