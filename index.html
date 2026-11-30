@@ -350,7 +350,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.3 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.10.4 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -446,7 +446,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.10.3</button>
+    <button class="verbtn" id="logBtn">v0.10.4</button>
   </div>
 </aside>
 
@@ -764,6 +764,8 @@ function addUserBubble(text, ts, img) {
     im.className = 'ubimg';
     im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(img); });
     bubble.appendChild(im);
+    const h0 = im.getBoundingClientRect().height;
+    if (!im.complete) im.addEventListener('load', () => compensateImageLoad(im, h0), { once: true });
   }
   wrap.appendChild(bubble);
   if (ts) wrap.appendChild(el('div', 'ubtime', fmtTime(ts)));
@@ -982,10 +984,12 @@ function renderOneMessage(m, img) {
     wrap.appendChild(el('div', 'bubble-err', '⚠ ' + (m.content || '未知错误')));
     if (m.sent_at) wrap.appendChild(el('div', 'ubtime', fmtTime(m.sent_at)));
     chat.appendChild(wrap);
+    tagNode(wrap, m);
     return;
   }
   if (m.role === 'user') {
     addUserBubble(m.content || '(非文本消息)', m.sent_at, img);
+    tagNode(chat.lastElementChild, m);
   } else {
     if (m.content) {
       const wrap = el('div', 'msg');
@@ -996,6 +1000,7 @@ function renderOneMessage(m, img) {
       wrap.append(who, txt);
       if (m.sent_at) wrap.appendChild(el('div', 'msgtime', fmtTime(m.sent_at)));
       chat.appendChild(wrap);
+      tagNode(wrap, m);
     }
   }
 }
@@ -1027,6 +1032,40 @@ function showNewMsg() {
   if (!stickBottom) $('newMsgBtn').classList.add('show');
 }
 
+// 重绘时按“当前视口顶部的那条消息”锚定，避免上方高度变化造成页面轻微跳动
+let currentKeyMap = null;
+
+function msgKey(m) {
+  const raw = m.content || '';
+  return [m.sent_at || '', m.role || '', m.tool_name || '', raw.length, raw.slice(0, 32)].join('~');
+}
+
+function tagNode(node, m) {
+  if (!node || !m) return;
+  const k = msgKey(m);
+  node.dataset.mkey = k;
+  if (currentKeyMap) currentKeyMap.set(k, node);
+}
+
+function captureAnchor() {
+  if (stickBottom) return null;
+  const top = chat.getBoundingClientRect().top;
+  for (const node of chat.children) {
+    const r = node.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    if (r.bottom > top + 1) return { key: node.dataset.mkey || '', offset: r.top - top };
+  }
+  return null;
+}
+
+function compensateImageLoad(im, before) {
+  if (stickBottom) return;
+  const top = chat.getBoundingClientRect().top;
+  const r = im.getBoundingClientRect();
+  const delta = r.height - (before || 0);
+  if (delta > 0 && r.bottom <= top) chat.scrollTop += delta;
+}
+
 chat.addEventListener('scroll', () => {
   if (suppressScrollTrack) return;
   stickBottom = nearBottom();
@@ -1043,13 +1082,16 @@ function renderMessages(msgs, opts = {}) {
   msgs = (msgs || []).filter((m) => m.role !== '__turn_end__'); // 只用于判断回合结束的标记
   const prevStick = stickBottom;
   const prevTop = chat.scrollTop;
+  const anchor = opts.bottom ? null : captureAnchor();
+  const keyMap = new Map();
+  currentKeyMap = keyMap;
   suppressScrollTrack = true;
   chat.innerHTML = '';
   renderedCount = 0;
   const errs = cachedErrors(state.sessionId);
   if ((!msgs || !msgs.length) && !errs.length) {
     chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
-    finishRender(prevStick, prevTop, opts);
+    finishRender(prevStick, prevTop, opts, anchor, keyMap);
     return;
   }
   // 本地缓存的图片从末尾往前对齐用户消息（按发送时的文本匹配，纯图消息任意匹配）
@@ -1084,6 +1126,12 @@ function renderMessages(msgs, opts = {}) {
     const tools = toolRun.splice(0);
     tools.forEach((c) => { chat.appendChild(c); c.style.display = 'none'; });
     const head = el('button', 'tghead');
+    const firstKey = tools[0].dataset.mkey || '';
+    if (firstKey) {
+      head.dataset.mkey = firstKey;
+      // 组内任意一张工具卡作为锚点时，都落到折叠后的组标题上
+      tools.forEach((c) => { if (c.dataset.mkey) keyMap.set(c.dataset.mkey, head); });
+    }
     const setLabel = (open) => { head.textContent = (open ? '▾ ' : '▸ ') + tools.length + ' 个操作'; };
     setLabel(false);
     head.addEventListener('click', () => {
@@ -1095,7 +1143,9 @@ function renderMessages(msgs, opts = {}) {
   };
   for (const x of all) {
     if (x.m.tool_name && !x.m.content) {
-      toolRun.push(makeToolCard(x.m.tool_name, ''));
+      const card = makeToolCard(x.m.tool_name, '');
+      tagNode(card, x.m);
+      toolRun.push(card);
     } else {
       flushTools();
       renderOneMessage(x.m, x.img);
@@ -1103,19 +1153,27 @@ function renderMessages(msgs, opts = {}) {
   }
   flushTools();
   renderedCount = all.length;
-  finishRender(prevStick, prevTop, opts);
+  finishRender(prevStick, prevTop, opts, anchor, keyMap);
 }
 
-function finishRender(prevStick, prevTop, opts) {
+function finishRender(prevStick, prevTop, opts, anchor, keyMap) {
   if (opts.bottom || prevStick) {
     stickBottom = true;
     hideNewMsg();
     chat.scrollTop = chat.scrollHeight;
   } else {
-    // 用户正在翻看历史：新消息追加在下方，保持原来的阅读位置
+    // 用户正在翻看历史：以上方最近的一条消息为锚点，抵消工具折叠/淘汰造成的位移
     stickBottom = false;
-    chat.scrollTop = Math.min(chat.scrollHeight, Math.max(0, prevTop));
+    const node = anchor && anchor.key && keyMap ? keyMap.get(anchor.key) : null;
+    if (node && node.getClientRects().length) {
+      const top = chat.getBoundingClientRect().top;
+      const newOffset = node.getBoundingClientRect().top - top;
+      chat.scrollTop += newOffset - anchor.offset;
+    } else {
+      chat.scrollTop = Math.min(chat.scrollHeight, Math.max(0, prevTop));
+    }
   }
+  currentKeyMap = null;
   setTimeout(() => { suppressScrollTrack = false; }, 120);
 }
 
@@ -1789,8 +1847,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.10.3';
+const APP_VERSION = '0.10.4';
 const CHANGELOG = [
+  {
+    v: '0.10.4', date: '2026-11-30',
+    items: [
+      '往上翻看历史时，刷新重绘会以当前消息为锚点，工具折叠/旧消息淘汰不再造成页面轻微跳动',
+      '图片异步加载时补偿高度变化，避免阅读位置漂移',
+    ],
+  },
   {
     v: '0.10.3', date: '2026-11-30',
     items: ['顶部会话标题按可用宽度完整显示，超长标题仍自动省略，不挤压两侧按钮'],
