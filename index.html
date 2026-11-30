@@ -458,7 +458,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.6 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.7 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -555,7 +555,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.6</button>
+    <button class="verbtn" id="logBtn">v0.13.7</button>
   </div>
 </aside>
 
@@ -1534,6 +1534,28 @@ function showToast(text) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
 }
 
+// 本地暂存的已发送用户消息：暂停/取消导致电脑端来不及写入会话时，消息也不会凭空消失
+function cacheSentUser(sid, text, ts) {
+  if (!sid || !text) return;
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_sent') || '{}');
+    const list = all[sid] || [];
+    if (list.some((x) => x.text === text && x.ts === ts)) return;
+    list.push({ text, ts });
+    all[sid] = list.slice(-20);
+    localStorage.setItem('cc_sent', JSON.stringify(all));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedSentUser(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_sent') || '{}');
+    return all[sid] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
 // 暂停卡片：写进本地缓存，切换会话/重开 App 后仍能看到哪条对话被暂停
 function cachePaused(sid, rec) {
   try {
@@ -1720,8 +1742,9 @@ async function send() {
   const firstOrig = PENDING_ORIGINALS.find((o) => o && o.file && o.url);
   const displayImg = firstOrig ? firstOrig.url : (imgs[0] || null);
   if (firstOrig && prompt) SESSION_ORIGINAL_IMGS[prompt] = firstOrig.url;
+  const sentTs = new Date().toISOString();
   addUser(prompt || fallbackText, displayImg);
-  LAST_SEND = { text: prompt, img: displayImg, ts: new Date().toISOString() };
+  LAST_SEND = { text: prompt, img: displayImg, ts: sentTs };
   const txtEl = addAssistantShell();
   // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
   if (state.sessionId && !refreshTimer) {
@@ -1813,6 +1836,8 @@ async function send() {
       if (!PENDING_IMAGES.length) $('imgPreview').style.display = 'none';
     }
     currentCommandId = cmdId;
+    // 记下这条消息：命令被暂停时电脑端可能来不及写进会话，重绘后仍要能显示
+    if (state.sessionId) cacheSentUser(state.sessionId, prompt, sentTs);
     if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
     // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新。
     // 注意：事件轮询结束时不能停掉它——新会话的 session_id 可能还没写入，停掉就再也不会刷新了。
@@ -1825,6 +1850,7 @@ async function send() {
         if (meta && meta.session_id) {
           state.sessionId = meta.session_id;
           flushImageCache(state.sessionId);
+          cacheSentUser(state.sessionId, prompt, sentTs);
           rememberCurrentSession();
           clearInterval(sidPoll);
           if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
@@ -2134,10 +2160,21 @@ function renderMessages(msgs, opts = {}) {
       ci -= 1;
     }
   }
+  // 本地暂存的用户消息：电脑端没来得及写入会话时补上（与服务器已有消息按文本+时间去重）
+  const sentLocals = cachedSentUser(state.sessionId);
+  const pendingLocals = sentLocals.filter((r) => {
+    const t = new Date(r.ts).getTime();
+    return !(msgs || []).some((m) => m.role === 'user'
+      && (m.content || '').trim() === (r.text || '').trim()
+      && Math.abs(new Date(m.sent_at || 0).getTime() - t) < 180000);
+  });
   // 本地缓存的错误 / 发送失败记录按时间并入消息流
   const fails = cachedFailed(state.sessionId);
   const all = msgs
     .map((m, i) => ({ m, img: imgMap[i] }))
+    .concat(pendingLocals.map((r) => ({
+      m: { role: 'user', content: r.text, sent_at: r.ts }, img: null,
+    })))
     .concat(errs.map((e) => ({ m: { role: 'error', content: e.text, sent_at: e.ts }, img: null })))
     .concat(fails.flatMap((f) => [
       { m: { role: 'user', content: f.text || '[图片]', sent_at: f.ts }, img: null },
@@ -2997,8 +3034,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.6';
+const APP_VERSION = '0.13.7';
 const CHANGELOG = [
+  {
+    v: '0.13.7', date: '2026-12-01',
+    items: [
+      '修复暂停后用户消息消失：发送时在本地暂存消息文本，电脑端来不及写入会话时重绘后仍会显示',
+      '暂停卡片按暂停时间与对话交错排序，不再全部堆在会话末尾；本地暂存消息与服务器已有消息自动去重',
+    ],
+  },
   {
     v: '0.13.6', date: '2026-12-01',
     items: [
