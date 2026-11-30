@@ -335,6 +335,18 @@
     border-bottom:1px solid var(--line);font-weight:650;font-size:15px}
   .loghead button{border:none;background:none;color:var(--accent-deep);font-size:14px}
   .logbody{overflow-y:auto;padding:8px 16px 20px}
+  .loggroup{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;
+    background:#FBFAF7;padding:10px 12px;margin-top:10px;font:inherit;color:var(--ink);cursor:pointer}
+  .loggroup.current{background:var(--accent-soft);border-color:var(--accent-line)}
+  .loggroup .lg-top{display:flex;align-items:center;gap:6px}
+  .loggroup .lg-title{font-weight:650;font-size:14px}
+  .loggroup .lg-badge{font-size:10px;font-weight:650;color:#fff;background:var(--accent);
+    border-radius:999px;padding:1px 7px;line-height:1.5}
+  .loggroup .lg-chev{margin-left:auto;color:var(--faint);font-size:12px}
+  .loggroup .lg-meta{font-size:11px;color:var(--faint);margin-top:3px}
+  .loggroupbody{padding:0 2px 2px}
+  .loggroupbody .logver{margin-top:12px}
+  .loggroupbody .logver:first-child{margin-top:8px}
   .logver{font-weight:650;font-size:14px;margin-top:14px}
   .logdate{font-size:11px;color:var(--faint);margin-left:6px;font-weight:400}
   .logitem{font-size:13px;line-height:1.7;color:#3A362F;padding-left:14px;position:relative}
@@ -426,7 +438,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.9 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.12.10 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息">新回复 <span class="nmarrow">↓</span></button>
 </div>
@@ -523,7 +535,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.12.9</button>
+    <button class="verbtn" id="logBtn">v0.12.10</button>
   </div>
 </aside>
 
@@ -2603,8 +2615,14 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.9';
+const APP_VERSION = '0.12.10';
 const CHANGELOG = [
+  {
+    v: '0.12.10', date: '2026-11-30',
+    items: [
+      '更新日志按大版本分组：当前大版本展开显示每个小版本，历史大版本折叠显示版本范围，点击展开',
+    ],
+  },
   {
     v: '0.12.9', date: '2026-11-30',
     items: [
@@ -3156,14 +3174,66 @@ const CHANGELOG = [
   },
 ];
 
+// 更新日志按大版本（major.minor）分组：当前大版本展开，历史大版本折叠
+const LOG_OPEN_GROUPS = new Set();
+let logGroupsReady = false;
+
 function renderChangelog() {
   const body = $('logBody');
-  body.innerHTML = '';
+  const currentKey = APP_VERSION.split('.').slice(0, 2).join('.');
+  if (!logGroupsReady) {
+    LOG_OPEN_GROUPS.add(currentKey);
+    logGroupsReady = true;
+  }
+  const groups = [];
   for (const entry of CHANGELOG) {
-    const head = el('div', 'logver', 'v' + entry.v);
-    head.appendChild(el('span', 'logdate', entry.date));
+    const parts = String(entry.v).split('.');
+    const key = parts[0] + '.' + (parts[1] || '0');
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = {key, entries: []};
+      groups.push(g);
+    }
+    g.entries.push(entry);
+  }
+  body.innerHTML = '';
+  for (const g of groups) {
+    const patches = g.entries.map((e) => Number(String(e.v).split('.')[2] || 0));
+    const min = Math.min(...patches);
+    const max = Math.max(...patches);
+    const range = min === max
+      ? 'v' + g.key + '.' + min
+      : 'v' + g.key + '.' + min + ' – v' + g.key + '.' + max;
+    const isCurrent = g.key === currentKey;
+    const open = LOG_OPEN_GROUPS.has(g.key);
+    const head = el('button', 'loggroup' + (isCurrent ? ' current' : ''));
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const top = el('div', 'lg-top');
+    top.appendChild(el('span', 'lg-title', 'v' + g.key));
+    if (isCurrent) top.appendChild(el('span', 'lg-badge', '当前'));
+    top.appendChild(el('span', 'lg-chev', open ? '▾' : '▸'));
+    head.appendChild(top);
+    head.appendChild(el('div', 'lg-meta', range + ' · ' + g.entries.length + ' 个版本'));
     body.appendChild(head);
-    for (const item of entry.items) body.appendChild(el('div', 'logitem', item));
+
+    const box = el('div', 'loggroupbody');
+    if (!open) box.style.display = 'none';
+    for (const entry of g.entries) {
+      const vh = el('div', 'logver', 'v' + entry.v);
+      vh.appendChild(el('span', 'logdate', entry.date));
+      box.appendChild(vh);
+      for (const item of entry.items) box.appendChild(el('div', 'logitem', item));
+    }
+    body.appendChild(box);
+    head.addEventListener('click', () => {
+      const nowOpen = box.style.display === 'none';
+      box.style.display = nowOpen ? '' : 'none';
+      head.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+      const chev = head.querySelector('.lg-chev');
+      if (chev) chev.textContent = nowOpen ? '▾' : '▸';
+      if (nowOpen) LOG_OPEN_GROUPS.add(g.key);
+      else LOG_OPEN_GROUPS.delete(g.key);
+    });
   }
 }
 
