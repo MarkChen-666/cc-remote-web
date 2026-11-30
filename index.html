@@ -198,6 +198,7 @@
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
   .imgview{position:fixed;inset:0;background:rgba(20,18,15,.94);z-index:120;display:flex;
+    -webkit-transform:translateZ(0);transform:translateZ(0);
     align-items:center;justify-content:center;padding:16px;
     opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s}
   .imgview.show{opacity:1;visibility:visible}
@@ -226,7 +227,8 @@
   .filecard .fstat.failed{color:#8C3A22}
 
   .fileview{position:fixed;inset:0;background:#1d1b18;color:#fff;z-index:130;display:flex;
-    flex-direction:column;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s}
+    flex-direction:column;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s;
+    -webkit-transform:translateZ(0);transform:translateZ(0)}
   .fileview.show{opacity:1;visibility:visible}
   .fvhead{flex:none;display:flex;align-items:center;gap:8px;
     padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
@@ -792,6 +794,40 @@ function el(tag, cls, text) {
   return n;
 }
 
+// 按钮点击：iOS 旋转后偶发 click 丢失/touchend 仍有效，两种事件都接住（带去重与滑动判定）
+function bindTap(el, fn) {
+  let sx = 0;
+  let sy = 0;
+  let moved = false;
+  let last = 0;
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    sx = t.clientX;
+    sy = t.clientY;
+    moved = false;
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - sx) > 12 || Math.abs(t.clientY - sy) > 12) moved = true;
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (moved) return;
+    const now = Date.now();
+    if (now - last < 500) return;
+    last = now;
+    if (e.cancelable) e.preventDefault();
+    fn(e);
+  }, { passive: false });
+  el.addEventListener('click', () => {
+    const now = Date.now();
+    if (now - last < 500) return;
+    last = now;
+    fn();
+  });
+}
+
 function addUser(text, img) {
   addUserBubble(text, new Date().toISOString(), img);
   scrollBottom(true);
@@ -957,8 +993,8 @@ function ensureFileViewer() {
   foot.id = 'fvFoot';
   v.append(head, body, foot);
   document.body.appendChild(v);
-  back.addEventListener('click', closeFileViewer);
-  share.addEventListener('click', shareCurrentFile);
+  bindTap(back, closeFileViewer);
+  bindTap(share, shareCurrentFile);
   fileViewer = { v, body, title, share, foot, observer: null, shareBlob: null, shareInfo: null };
   return fileViewer;
 }
@@ -981,6 +1017,27 @@ function closeFileViewer() {
   fileViewer.shareInfo = null;
   currentFile = null;
 }
+
+// iOS 旋转后 fixed 层的触摸坐标可能还停在旧视口（WebKit bug 191872 / OpenRadar 11207363）：
+// 旋转/尺寸变化时重新合成一次，强制固定层按新视口重排，避免按钮可见但点不动
+function nudgeOpenOverlays() {
+  const nodes = [fileViewer && fileViewer.v, document.getElementById('imgViewer')];
+  for (const n of nodes) {
+    if (!n || !n.classList.contains('show')) continue;
+    n.style.transform = 'translateZ(0) rotate(0.0001deg)';
+    setTimeout(() => { n.style.transform = ''; }, 80);
+  }
+}
+let overlayNudgeTimer = null;
+function scheduleOverlayNudge() {
+  clearTimeout(overlayNudgeTimer);
+  overlayNudgeTimer = setTimeout(nudgeOpenOverlays, 320);
+  // iOS 旋转动画结束后再补一次，覆盖慢速旋转/尺寸抖动
+  setTimeout(nudgeOpenOverlays, 900);
+}
+window.addEventListener('orientationchange', scheduleOverlayNudge);
+window.addEventListener('resize', scheduleOverlayNudge);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleOverlayNudge);
 
 async function openFileViewer(id, name) {
   if (idleActive) exitIdle({ welcome: false });
@@ -2404,8 +2461,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.12.2';
+const APP_VERSION = '0.12.3';
 const CHANGELOG = [
+  {
+    v: '0.12.3', date: '2026-11-30',
+    items: [
+      '修复：文件/图片预览在横屏再竖屏后，左上角返回按钮点不动（iOS 固定层触摸坐标未刷新）',
+      '预览层的返回/分享按钮同时兼容 click 与 touchend，旋转后更可靠',
+    ],
+  },
   {
     v: '0.12.2', date: '2026-11-30',
     items: [
