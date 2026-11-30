@@ -86,7 +86,7 @@
     position:relative;z-index:1;
   }
   body.kbd footer{padding-bottom:4px}
-  footer textarea{flex:1;min-height:42px;max-height:124px;border-radius:21px;border:1px solid var(--line);
+  footer textarea{flex:1;min-height:42px;max-height:200px;border-radius:21px;border:1px solid var(--line);
     background:#fff;padding:11px 15px;font-size:16px;font-family:inherit;outline:none;
     resize:none;line-height:1.35;overflow-y:auto}
   footer textarea:focus{border-color:var(--accent-line)}
@@ -105,9 +105,19 @@
   .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
     line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
   .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
-  .imgview{position:fixed;inset:0;background:rgba(20,18,15,.94);z-index:120;display:none;
-    align-items:center;justify-content:center;padding:16px}
-  .imgview img{max-width:100%;max-height:100%;border-radius:8px}
+  .imgview{position:fixed;inset:0;background:rgba(20,18,15,.94);z-index:120;display:flex;
+    align-items:center;justify-content:center;padding:16px;
+    opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s}
+  .imgview.show{opacity:1;visibility:visible}
+  .imgview img{max-width:100%;max-height:100%;border-radius:8px;
+    transform:scale(.92);transition:transform .22s ease}
+  .imgview.show img{transform:scale(1)}
+  .thumbwrap{position:relative;flex:none}
+  .thumbwrap img{display:block}
+  .thumbx{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;
+    background:#2B2A28;color:#fff;border:2px solid var(--bg);font-size:11px;line-height:1;padding:0}
+  .tghead{border:1px solid var(--line);background:transparent;border-radius:12px;padding:7px 11px;
+    font-size:11.5px;color:var(--muted);text-align:left;font-family:inherit;width:100%}
   .errwrap{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0}
   .bubble-err{max-width:100%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
     font-size:12px;line-height:1.55;padding:8px 14px;border-radius:12px;text-align:center}
@@ -255,7 +265,7 @@
 </header>
 
 <main id="chat">
-  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.7 更新日志</a></div>
+  <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.8.8 更新日志</a></div>
 </main>
 
 <div id="dbg" aria-hidden="true"></div>
@@ -337,7 +347,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.8.7</button>
+    <button class="verbtn" id="logBtn">v0.8.8</button>
   </div>
 </aside>
 
@@ -454,11 +464,12 @@ function openImageViewer(src) {
     const im = document.createElement('img');
     im.id = 'imgViewerImg';
     v.appendChild(im);
-    v.addEventListener('click', () => { v.style.display = 'none'; });
+    v.addEventListener('click', () => v.classList.remove('show'));
     document.body.appendChild(v);
   }
   document.getElementById('imgViewerImg').src = src;
   v.style.display = 'flex';
+  requestAnimationFrame(() => v.classList.add('show'));
 }
 
 function addUserBubble(text, ts, img) {
@@ -487,13 +498,38 @@ function addAssistantShell() {
   return txt;
 }
 
-function addToolCard(name, detail) {
+let turnTools = [];
+
+function makeToolCard(name, detail) {
   const card = el('div', 'tool');
   const body = el('div');
   body.append(el('div', 'tn', name || 'tool'), el('div', 'tm', detail || ''));
   card.append(body, el('span', 'tok', '✓'));
+  return card;
+}
+
+function addToolCard(name, detail) {
+  const card = makeToolCard(name, detail);
   chat.appendChild(card);
+  turnTools.push(card);
   chat.scrollTop = chat.scrollHeight;
+  return card;
+}
+
+// 回答生成后把本轮工具卡折叠成一行，点击可展开
+function collapseTurnTools() {
+  const tools = turnTools.splice(0);
+  if (!tools.length) return;
+  const head = el('button', 'tghead');
+  const setLabel = (open) => { head.textContent = (open ? '▾ ' : '▸ ') + tools.length + ' 个操作'; };
+  setLabel(false);
+  tools.forEach((c) => { c.style.display = 'none'; });
+  head.addEventListener('click', () => {
+    const hidden = tools[0].style.display === 'none';
+    tools.forEach((c) => { c.style.display = hidden ? '' : 'none'; });
+    setLabel(hidden);
+  });
+  chat.insertBefore(head, tools[0]);
 }
 
 function addCost(text) {
@@ -522,6 +558,7 @@ function handleEvent(ev) {
   } else if (p.type === 'tool_use') {
     addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
   } else if (p.type === 'result') {
+    collapseTurnTools();
     // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
     if (p.session_id) {
       if (p.session_id !== state.sessionId) {
@@ -657,7 +694,6 @@ function renderOneMessage(m, img) {
   if (m.role === 'user') {
     addUserBubble(m.content || '(非文本消息)', m.sent_at, img);
   } else {
-    if (m.tool_name) addToolCard(m.tool_name, '');
     if (m.content) {
       const wrap = el('div', 'msg');
       const who = el('div', 'who');
@@ -707,7 +743,32 @@ function renderMessages(msgs) {
       { m: { role: 'error', content: f.error, sent_at: f.ts }, img: null },
     ]))
     .sort((a, b) => new Date(a.m.sent_at || 0) - new Date(b.m.sent_at || 0));
-  for (const x of all) renderOneMessage(x.m, x.img);
+  // 连续的工具调用合并成一个可折叠分组
+  turnTools = [];
+  let toolRun = [];
+  const flushTools = () => {
+    if (!toolRun.length) return;
+    const tools = toolRun.splice(0);
+    tools.forEach((c) => { chat.appendChild(c); c.style.display = 'none'; });
+    const head = el('button', 'tghead');
+    const setLabel = (open) => { head.textContent = (open ? '▾ ' : '▸ ') + tools.length + ' 个操作'; };
+    setLabel(false);
+    head.addEventListener('click', () => {
+      const hidden = tools[0].style.display === 'none';
+      tools.forEach((c) => { c.style.display = hidden ? '' : 'none'; });
+      setLabel(hidden);
+    });
+    chat.insertBefore(head, tools[0]);
+  };
+  for (const x of all) {
+    if (x.m.tool_name && !x.m.content) {
+      toolRun.push(makeToolCard(x.m.tool_name, ''));
+    } else {
+      flushTools();
+      renderOneMessage(x.m, x.img);
+    }
+  }
+  flushTools();
   renderedCount = all.length;
   chat.scrollTop = chat.scrollHeight;
 }
@@ -1122,12 +1183,24 @@ const MAX_IMAGES = 10;
 function renderPendingImages() {
   const box = $('imgList');
   box.innerHTML = '';
-  for (const src of PENDING_IMAGES) {
+  PENDING_IMAGES.forEach((src, idx) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'thumbwrap';
     const im = document.createElement('img');
     im.src = src;
     im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(src); });
-    box.appendChild(im);
-  }
+    const x = document.createElement('button');
+    x.className = 'thumbx';
+    x.textContent = '×';
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      PENDING_IMAGES.splice(idx, 1);
+      renderPendingImages();
+      if (!PENDING_IMAGES.length && !PENDING_DOC) $('imgPreview').style.display = 'none';
+    });
+    wrap.append(im, x);
+    box.appendChild(wrap);
+  });
 }
 
 $('attachBtn').addEventListener('click', () => $('fileInput').click());
@@ -1174,7 +1247,7 @@ function autoGrow() {
   const t = $('input');
   if (!t) return;
   t.style.height = 'auto';
-  t.style.height = Math.min(t.scrollHeight, 124) + 'px';
+  t.style.height = Math.min(t.scrollHeight, 200) + 'px';
 }
 $('input').addEventListener('input', autoGrow);
 $('input').addEventListener('keydown', (e) => {
@@ -1182,8 +1255,17 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.8.7';
+const APP_VERSION = '0.8.8';
 const CHANGELOG = [
+  {
+    v: '0.8.8', date: '2026-11-30',
+    items: [
+      '输入框最大可显示行数扩展（约 5 行 → 8 行）',
+      '回答生成后，本轮工具调用自动折叠为「N 个操作」，可点击展开',
+      '图片预览增加淡入缩放动画',
+      '待发送的每张图片支持单独删除（缩略图右上角 ×）',
+    ],
+  },
   {
     v: '0.8.7', date: '2026-11-30',
     items: [
