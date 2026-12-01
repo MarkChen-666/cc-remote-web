@@ -382,6 +382,7 @@
     border-radius:999px;padding:1px 7px;line-height:1.5}
   .loggroup .lg-chev{margin-left:auto;color:var(--faint);font-size:12px}
   .loggroup .lg-meta{font-size:11px;color:var(--faint);margin-top:3px}
+  .loggroup .lg-sum{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.45}
   .loggroupbody{padding:0 2px 2px}
   .loggroupbody .logver{margin-top:12px}
   .loggroupbody .logver:first-child{margin-top:8px}
@@ -477,7 +478,7 @@
 
 <div id="chatwrap">
   <main id="chat" aria-live="polite">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.2 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.3 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -574,7 +575,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.14.2</button>
+    <button class="verbtn" id="logBtn">v0.14.3</button>
   </div>
 </aside>
 
@@ -3144,8 +3145,32 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.14.2';
+const APP_VERSION = '0.14.3';
+// 每个大版本的一句话总结：显示在对应版本卡片上，折叠时也能一眼看到重点
+const VERSION_SUMMARIES = {
+  '0.14': '全面安全审计与地基加固：云端权限收敛、Markdown 消毒、暂停/审批/会话状态机修复、UI 适配',
+  '0.13': '手机原图通道与暂停任务：原图去 GPS 保留 EXIF、暂停键与暂停卡片、手机端原格式显示',
+  '0.12': '交互完善：会话归档/重命名、电脑附件同步、问题历史、左缘手势、滚动跟随与回到底部',
+  '0.11': '文件卡片与预览：上传/产物文件卡、逐页查看器、分享原文件、多文档上传',
+  '0.10': '会话管理与滚动体验：归档恢复、更新日志分组、锚点滚动、提问卡片稳定性',
+  '0.9': '静置陪伴与手机提问：陪伴模式、AskUserQuestion 选项卡片、回答历史',
+  '0.8': '体验打磨：工具调用折叠、输入框扩展、文件与图片展示细节',
+  '0.7': '端到端审计与稳定性：17 项审计、CDN 缓存绕过、Markdown 排版修复',
+  '0.6': '文件与图片处理：PDF 逐页渲染、图片占位合并、临时文件清理',
+  '0.5': '图片消息与模型视觉：图片作为 image block 进模型、大图临时文件传参',
+  '0.4': '会话同步与多会话：抽屉会话列表、消息刷新、电脑附件、调试信息',
+  '0.3': '实时回复与事件轮询：流式修复、轮询加速、批量事件写入',
+  '0.2': 'RPC 安全与云端会话：PIN 校验、会话标题同步',
+  '0.1': '初版：手机聊天、会话列表、审批卡片、离线排队',
+};
+
 const CHANGELOG = [
+  {
+    v: '0.14.3', date: '2026-12-01',
+    items: [
+      '更新日志的大版本卡片新增该版本的一句话内容总结，折叠时也能一眼看到重点',
+    ],
+  },
   {
     v: '0.14.2', date: '2026-12-01',
     items: [
@@ -3843,6 +3868,8 @@ function renderChangelog() {
     top.appendChild(el('span', 'lg-chev', open ? '▾' : '▸'));
     head.appendChild(top);
     head.appendChild(el('div', 'lg-meta', range + ' · ' + g.entries.length + ' 个版本'));
+    const summary = VERSION_SUMMARIES[g.key];
+    if (summary) head.appendChild(el('div', 'lg-sum', summary));
     body.appendChild(head);
 
     const box = el('div', 'loggroupbody');
