@@ -1,5 +1,5 @@
 const CACHE = 'cc-remote-v6';
-const ASSETS = ['./manifest.json', './icon.svg', './marked.min.js'];
+const ASSETS = ['./manifest.json', './icon.svg', './marked.min.js', './dompurify.min.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

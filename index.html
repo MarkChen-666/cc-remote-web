@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#FAF9F5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'">
 <title>Claude Code</title>
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
@@ -458,7 +459,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.13.7 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.0 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -555,7 +556,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.13.7</button>
+    <button class="verbtn" id="logBtn">v0.14.0</button>
   </div>
 </aside>
 
@@ -587,8 +588,19 @@
 </div>
 
 <script src="marked.min.js"></script>
+<script src="dompurify.min.js"></script>
 <script>
 marked.setOptions({ breaks: true, gfm: true });
+
+// 所有 Markdown 渲染统一走这里：消毒后再进 innerHTML。
+// DOMPurify 未加载时退化为纯文本，绝不把未消毒 HTML 写入页面。
+function renderMarkdown(src) {
+  const html = marked.parse(src || '');
+  if (window.DOMPurify) return DOMPurify.sanitize(html);
+  return String(src || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
 
 // iOS 键盘：body 已固定定位，键盘只影响 visualViewport；这里只标记键盘状态，去掉输入区底部多余留白
 (function () {
@@ -1280,7 +1292,7 @@ function renderFileText(info) {
   const text = info.text_content || '';
   if (info.kind === 'md') {
     d.classList.add('md');
-    d.innerHTML = marked.parse(text);
+    d.innerHTML = renderMarkdown(text);
   } else if (info.kind === 'csv') {
     d.appendChild(renderCsvTable(text));
   } else {
@@ -1611,7 +1623,7 @@ function handleEvent(ev) {
     const last = chat.querySelector('.msg:last-of-type .txt');
     if (last) {
       last.dataset.raw = p.text;
-      last.innerHTML = marked.parse(p.text);
+      last.innerHTML = renderMarkdown(p.text);
     }
     scrollBottom();
   } else if (p.type === 'delta' && p.text) {
@@ -1619,7 +1631,7 @@ function handleEvent(ev) {
     if (last) {
       const raw = (last.dataset.raw || '') + p.text;
       last.dataset.raw = raw;
-      last.innerHTML = marked.parse(raw);
+      last.innerHTML = renderMarkdown(raw);
     }
     scrollBottom();
   } else if (p.type === 'tool_use') {
@@ -1983,7 +1995,7 @@ function renderOneMessage(m, img) {
       const who = el('div', 'who');
       who.append(el('span', 'dot'), document.createTextNode('Claude'));
       const txt = el('div', 'txt');
-      txt.innerHTML = marked.parse(m.content);
+      txt.innerHTML = renderMarkdown(m.content);
       wrap.append(who, txt);
       if (m.sent_at) wrap.appendChild(el('div', 'msgtime', fmtTime(m.sent_at)));
       chat.appendChild(wrap);
@@ -3034,8 +3046,18 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.13.7';
+const APP_VERSION = '0.14.0';
 const CHANGELOG = [
+  {
+    v: '0.14.0', date: '2026-12-01',
+    items: [
+      '安全加固：所有 Markdown 渲染先经 DOMPurify 消毒并增加 CSP，恶意消息或文件无法执行脚本',
+      'daemon 默认只监听 127.0.0.1；遗留 /api/chat 默认关闭；健康检查不再暴露工作区路径',
+      '审批缺少命令编号时改为拒绝（fail-closed）；审批超时/异常会清理云端待处理记录',
+      'daemon 启动即清理残留原图；每小时回收卡死命令、清理过期数据（需先执行 cloudbase-hardening.sql）',
+      '云端表启用 RLS 并收回匿名直读，函数权限收敛为手机端必要的 15 个 RPC',
+    ],
+  },
   {
     v: '0.13.7', date: '2026-12-01',
     items: [
