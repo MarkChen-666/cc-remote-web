@@ -1,0 +1,4081 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FAF9F5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'">
+<title>Claude Code</title>
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="manifest" href="manifest.json">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#FAF9F5;--card:#fff;--ink:#1F1E1D;--muted:#5F5A52;--faint:#6E685E;
+    --line:#E7E3DA;--accent:#D97757;--accent-deep:#B85F3E;--accent-soft:#FCF1EB;
+    --accent-line:#EDD3C5;--green:#3E8E62;
+  }
+  html{height:100%;background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex;flex-direction:column;overflow:hidden;
+    position:fixed;inset:0;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{
+    height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;
+    padding:0 14px;border-bottom:1px solid var(--line);
+    background:rgba(250,249,245,.94);backdrop-filter:blur(10px);
+    position:relative;z-index:1;gap:8px;
+  }
+  .iconbtn{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;
+    justify-content:center;border:none;background:none;font-size:19px;color:var(--ink);flex:none}
+  .title{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;overflow:hidden}
+  .title b{font-size:14.5px;font-weight:650;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .title small{font-size:10px;color:var(--faint);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  main{flex:1;overflow-y:auto;padding:10px 14px 6px;display:flex;flex-direction:column;gap:9px;
+    position:relative;z-index:1}
+  #chatwrap{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+  #chatwrap > main{flex:1;min-height:0}
+  .newmsg{position:absolute;right:14px;bottom:14px;z-index:2;
+    display:flex;align-items:center;gap:5px;padding:8px 13px;border-radius:999px;border:none;
+    background:var(--accent);color:#fff;font-size:12.5px;font-weight:650;font-family:inherit;
+    box-shadow:0 8px 20px -8px rgba(184,95,62,.65);
+    opacity:0;transform:translateY(8px) scale(.96);pointer-events:none;
+    transition:opacity .2s ease,transform .25s cubic-bezier(.34,1.56,.64,1)}
+  .newmsg.show{opacity:1;transform:none;pointer-events:auto}
+  .newmsg:active{background:var(--accent-deep)}
+  .newmsg .nmarrow{font-size:13px;line-height:1}
+  body.idle .newmsg{opacity:0;pointer-events:none}
+  #wm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    padding-bottom:12vh;pointer-events:none;z-index:0}
+  #wm .wmbox{position:relative;width:56%;max-width:320px;display:flex;flex-direction:column;
+    align-items:center;transform-origin:center;user-select:none;-webkit-user-select:none;
+    -webkit-touch-callout:none}
+  #wm .wmbox svg{display:block;width:100%;height:auto;transform-origin:50% 50%;
+    transition:transform .32s cubic-bezier(.2,.7,.3,1)}
+  #wm .wm-body{fill-opacity:.10;transition:fill-opacity .32s ease}
+  #wm .eyes{fill-opacity:.22;animation:wmLook 20s ease-in-out infinite;transition:fill-opacity .32s ease}
+  #wm .eye{transform-box:fill-box;transform-origin:center;animation:wmBlink 9s ease-in-out infinite}
+  @keyframes wmLook{
+    0%,30%{transform:translateX(0)}
+    38%{transform:translateX(-14px)}
+    50%,56%{transform:translateX(-14px)}
+    64%{transform:translateX(0)}
+    76%{transform:translateX(0)}
+    84%{transform:translateX(14px)}
+    94%,97%{transform:translateX(14px)}
+    100%{transform:translateX(0)}
+  }
+  @keyframes wmBlink{0%,91%,100%{transform:scaleY(1)}94%,96.5%{transform:scaleY(.12)}}
+
+  /* ---- 静置陪伴模式 ---- */
+  main#chat{transition:opacity .3s ease}
+  body.idle main#chat{opacity:.1;transition-duration:.9s}
+  body.idle #wm .wmbox svg{transform:scale(1.12);transition-duration:.9s;
+    pointer-events:auto;cursor:pointer;touch-action:manipulation}
+  body.idle #wm .wm-body{fill-opacity:.9;transition-duration:.9s}
+  body.idle #wm .eyes{fill-opacity:1;transition-duration:.9s}
+  body.idle #wm,body.wmwave #wm{z-index:2}
+  body.idle header,body.idle footer,body.idle .setbar,body.idle .imgpre,body.idle #dbg,
+  body.wmwave header,body.wmwave footer,body.wmwave .setbar,body.wmwave .imgpre,
+  body.wmwave #dbg{position:relative;z-index:3}
+  #wm .wmbubble{position:absolute;left:50%;bottom:calc(68% + 10px);
+    width:max-content;max-width:76vw;padding:9px 14px;border-radius:15px;
+    background:#fff;border:1px solid var(--accent-line);color:var(--accent-deep);
+    font-size:13.5px;font-weight:600;line-height:1.4;text-align:center;
+    box-shadow:0 8px 20px -10px rgba(184,95,62,.45);
+    opacity:0;transform:translateX(-50%) translateY(8px) scale(.86);
+    transform-origin:50% 100%;pointer-events:none;
+    transition:opacity .22s ease,transform .3s cubic-bezier(.34,1.56,.64,1)}
+  #wm .wmbubble.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+  #wm .wmbubble::after{content:'';position:absolute;left:50%;bottom:-5px;
+    width:10px;height:10px;background:#fff;
+    border-right:1px solid var(--accent-line);border-bottom:1px solid var(--accent-line);
+    border-radius:0 0 3px 0;transform:translateX(-50%) rotate(45deg)}
+  @keyframes wmBounce{
+    0%{transform:translateY(0) scale(1)}
+    35%{transform:translateY(-7px) scale(1.05)}
+    65%{transform:translateY(2px) scale(.985)}
+    100%{transform:translateY(0) scale(1)}
+  }
+  #wm .wmbox.wmbounce{animation:wmBounce .42s cubic-bezier(.34,1.56,.64,1)}
+  @media (prefers-reduced-motion:reduce){
+    #wm .eyes,#wm .eye{animation:none}
+    #wm .wmbox.wmbounce{animation:none}
+    #wm .wmbox svg{transition:none}
+    body.idle #wm .wmbox svg{transform:none}
+    #wm .wmbubble{transform:translateX(-50%);transition:opacity .15s ease}
+    #wm .wmbubble.show{transform:translateX(-50%)}
+  }
+  /* 小屏（iPhone SE 等 375 以下）：收紧标题与设置条，避免横向挤压 */
+  @media (max-width:360px){
+    header{padding:0 8px}
+    .title b{max-width:150px}
+    .setbar{gap:6px;padding-left:10px;padding-right:10px}
+    .bubble-user{font-size:13.5px}
+  }
+  /* 横屏矮屏：压缩头部与设置条，把高度还给聊天区 */
+  @media (orientation:landscape) and (max-height:520px){
+    header{height:44px}
+    #dbg{display:none}
+    .setbar{padding-top:4px;padding-bottom:4px}
+    .setpanel{max-height:64vh}
+    .fvhead{padding-top:8px}
+  }
+  .day{align-self:center;font-size:11px;color:var(--faint);margin:1px 0;text-align:center}
+  .bubble-user{max-width:100%;background:#2B2A28;color:#fff;
+    font-size:14px;line-height:1.48;padding:9px 13px;border-radius:18px 18px 5px 18px;white-space:pre-wrap;word-break:break-word}
+  .ubwrap{display:flex;flex-direction:column;align-items:flex-end;align-self:flex-end;max-width:82%;gap:3px}
+  .ubtime{font-size:10px;color:var(--faint);margin-right:5px}
+  .msg{display:flex;flex-direction:column;gap:5px}
+  .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .txt{font-size:14px;line-height:1.42;white-space:normal;word-break:break-word}
+  .tool{display:flex;align-items:center;gap:9px;background:transparent;border:1px solid var(--line);
+    border-radius:12px;padding:8px 11px}
+  .tool .tn{font-size:12.5px;font-weight:600;color:#2C2925;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tool .tm{font-size:10.5px;color:var(--faint);margin-top:1px}
+  .tok{margin-left:auto;font-size:11px;color:var(--green);font-weight:600;flex:none}
+  .cost{font-size:10.5px;color:var(--faint);text-align:center;padding:1px 0 3px}
+  .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));
+    transform:translate(-50%,8px);background:rgba(31,30,29,.92);color:#fff;
+    font-size:12.5px;line-height:1.4;padding:8px 14px;border-radius:999px;
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;
+    max-width:86vw;text-align:center;box-shadow:0 10px 24px -10px rgba(0,0,0,.4)}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .pausedcard{display:flex;align-items:flex-start;gap:10px;background:#F4F1EA;
+    border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin:4px 0}
+  .pausedcard .picon{width:28px;height:28px;border-radius:50%;background:var(--accent);
+    display:flex;align-items:center;justify-content:center;gap:3px;flex:none}
+  .pausedcard .picon::before,.pausedcard .picon::after{content:'';width:3px;height:10px;
+    border-radius:1.5px;background:#fff}
+  .pausedcard .pbody{flex:1;min-width:0}
+  .pausedcard .ptitle{font-size:13px;font-weight:650;color:var(--ink)}
+  .pausedcard .pdesc{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.45}
+  .pausedcard .ptime{font-size:10px;color:var(--faint);flex:none;margin-top:2px}
+  .msgtime{font-size:10px;color:var(--faint);margin:1px 4px}
+  .approve{background:#FCF1EB;border:1px solid #EDD3C5;border-radius:16px;padding:13px 14px;margin:6px 0}
+  .qcard{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:14px;
+    padding:12px 13px;margin:4px 0;display:flex;flex-direction:column;gap:8px}
+  .qhead{font-size:10.5px;font-weight:700;color:var(--accent-deep);letter-spacing:.6px}
+  .qtext{font-size:14px;color:var(--ink);line-height:1.45;font-weight:600}
+  .qopts{display:flex;flex-direction:column;gap:6px}
+  .qopt{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;
+    text-align:left;font-family:inherit;width:100%}
+  .qopt:active{background:#F3EFE7}
+  .qopt.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .qopt.qcancel{color:var(--muted);text-align:center;font-size:12px;padding:7px 12px}
+  .qolabel{font-size:13px;font-weight:650;color:var(--ink)}
+  .qodesc{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.4}
+  .qok{border:none;background:var(--accent);color:#fff;border-radius:10px;padding:9px;
+    font-size:13px;font-weight:600;font-family:inherit}
+  .qok:disabled{opacity:.45}
+  /* 问题历史卡片：AskUserQuestion 的只读回顾（已选答案高亮） */
+  .qhist{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 13px;margin:6px 0;
+    display:flex;flex-direction:column;gap:7px}
+  .qhhead{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--green);letter-spacing:.4px}
+  .qhdot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+  .qhmeta{font-weight:500;color:var(--faint);letter-spacing:0;margin-left:2px}
+  .qhheader{font-size:10.5px;font-weight:700;color:var(--accent-deep);letter-spacing:.6px}
+  .qhq{font-size:13.5px;color:var(--ink);line-height:1.45;font-weight:600}
+  .qhopts{display:flex;flex-direction:column;gap:5px}
+  .qho{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;
+    padding:7px 10px;background:#fff;opacity:.62}
+  .qho.sel{border-color:var(--accent);background:var(--accent-soft);opacity:1}
+  .qhmark{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--line);flex:none;margin-top:2px;
+    position:relative;box-sizing:border-box}
+  .qho.sel .qhmark{border-color:var(--accent)}
+  .qho.sel .qhmark:after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+  .qhbody{min-width:0}
+  .qhanswer{font-size:12px;color:var(--accent-deep);margin-top:2px}
+  .approve .ah{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:650;color:var(--accent-deep)}
+  .approve .ab{font-size:12.5px;color:#8A6A5B;margin-top:6px;line-height:1.5;word-break:break-all;max-height:80px;overflow-y:auto}
+  .approve .arow{display:flex;gap:8px;margin-top:11px;align-items:center}
+  .btn-p{border:none;background:var(--accent);color:#fff;font-size:13px;font-weight:600;
+    padding:8px 18px;border-radius:10px;font-family:inherit}
+  .btn-s{border:1px solid #E2C7B8;background:#fff;color:#6B4A3A;font-size:13px;font-weight:600;
+    padding:8px 16px;border-radius:10px;font-family:inherit}
+  footer{
+    flex:none;display:flex;align-items:flex-end;gap:8px;padding:10px 12px;
+    padding-bottom:calc(10px + env(safe-area-inset-bottom));
+    background:rgba(250,249,245,.96);border-top:1px solid var(--line);
+    position:relative;z-index:1;
+  }
+  body.kbd footer{padding-bottom:4px}
+  footer textarea{flex:1;min-height:42px;max-height:250px;border-radius:21px;border:1px solid var(--line);
+    background:#fff;padding:11px 15px;font-size:16px;font-family:inherit;outline:none;
+    resize:none;line-height:1.35;overflow-y:auto}
+  footer textarea:focus{border-color:var(--accent-line)}
+  .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
+    color:#fff;font-size:17px;flex:none;font-weight:700}
+  .send:disabled{opacity:.45}
+  .send.stop{display:flex;align-items:center;justify-content:center;gap:5px}
+  .send.stop::before,.send.stop::after{content:'';display:block;width:4px;height:15px;
+    border-radius:2px;background:#fff}
+  .send.stop.cancelling{opacity:.5}
+  .attach{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;
+    color:var(--muted);font-size:19px;line-height:1;flex:none;font-family:inherit}
+  .attach:active{background:#F3EFE7}
+  .composer{flex:none;position:relative;z-index:1}
+  /* 附件托盘改为悬浮在输入栏上方：出现/消失不改变底部布局，避免 iOS 触摸命中区错位 */
+  .imgpre{position:absolute;left:0;right:0;bottom:100%;display:flex;align-items:center;gap:9px;
+    padding:8px 14px;background:var(--bg);border-top:1px solid var(--line);z-index:2}
+  .imgpre img{height:48px;border-radius:9px;border:1px solid var(--line);display:block}
+  .imglist{display:flex;gap:6px;overflow-x:auto;max-width:100%;flex:1}
+  .imglist img{height:48px;border-radius:9px;border:1px solid var(--line);display:block;flex:none}
+  .filechip{display:flex;align-items:center;gap:6px;font-size:12px;color:#4A463F;background:#fff;
+    border:1px solid var(--line);border-radius:9px;padding:7px 8px 7px 11px;max-width:240px;flex:none}
+  .filechip .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:185px}
+  .filechip .fx{border:none;background:none;color:var(--faint);font-size:14px;line-height:1;
+    padding:2px 4px;font-family:inherit;flex:none}
+  .imgpre button{border:1px solid var(--line);background:#fff;border-radius:50%;width:22px;height:22px;
+    line-height:1;color:var(--muted);font-size:13px;padding:0;font-family:inherit}
+  .ubimg{max-width:190px;border-radius:12px;margin-top:6px;display:block}
+  .imgview{position:absolute;inset:0;background:rgba(20,18,15,.94);z-index:120;display:flex;
+    align-items:center;justify-content:center;padding:16px;
+    opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s}
+  .imgview.show{opacity:1;visibility:visible}
+  .imgview img{max-width:100%;max-height:100%;border-radius:8px;
+    transform:scale(.92);transition:transform .22s ease}
+  .imgview.show img{transform:scale(1)}
+  .thumbwrap{position:relative;flex:none}
+  .thumbwrap img{display:block}
+  .thumbx::after{content:'';position:absolute;inset:-9px}
+  .thumbx{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;
+    background:#2B2A28;color:#fff;border:2px solid var(--bg);font-size:11px;line-height:1;padding:0}
+  .filemsg{display:flex;max-width:100%}
+  .filemsg.upload{justify-content:flex-end}
+  .filecard{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);
+    border-radius:14px;padding:10px 12px;max-width:320px;width:100%;text-align:left;font-family:inherit;
+    color:var(--ink)}
+  .filecard:active{background:#F7F4ED}
+  .filecard .ficon{width:42px;height:52px;border-radius:9px;background:var(--accent-soft);
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;
+    color:var(--accent-deep);flex:none;overflow:hidden}
+  .filecard .ficon img{width:100%;height:100%;object-fit:cover;display:block}
+  .filecard .fbody{min-width:0;flex:1}
+  .filecard .fname{font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filecard .fmeta{font-size:11px;color:var(--faint);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filecard .fstat{font-size:11.5px;font-weight:600;color:var(--green);flex:none}
+  .filecard .fstat.pending{color:var(--accent-deep)}
+  .filecard .fstat.failed{color:#8C3A22}
+
+  /* 用 absolute 而不是 fixed：body 本身是 fixed 根容器，absolute 让预览层和聊天层
+     共用同一套布局/触摸坐标，规避 iOS 旋转后 fixed 层触摸区域错位 */
+  .fileview{position:absolute;inset:0;background:#1d1b18;color:#fff;z-index:130;display:flex;
+    flex-direction:column;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s}
+  .fileview.show{opacity:1;visibility:visible}
+  .fvhead{flex:none;display:flex;align-items:center;gap:8px;
+    padding:calc(8px + var(--safe-top, env(safe-area-inset-top))) 10px 8px;
+    background:rgba(29,27,24,.97);border-bottom:1px solid rgba(255,255,255,.12)}
+  .fvhead button{border:none;background:none;color:#fff;font-family:inherit;font-size:14.5px;
+    padding:8px 10px;flex:none}
+  .fvhead .fvtitle{flex:1;min-width:0;font-size:13.5px;font-weight:650;text-align:center;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fvbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:0 0 calc(20px + env(safe-area-inset-bottom))}
+  .fvpage{position:relative;margin:0 auto 10px;background:#2a2824;max-width:100%;min-height:60px}
+  .fvpage img{display:block;width:100%;height:auto;background:#fff}
+  .fvpage .fph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:#8a847a;font-size:12px}
+  .fvclose{position:absolute;right:14px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:2;
+    border:none;border-radius:999px;padding:10px 18px;background:rgba(0,0,0,.62);color:#fff;
+    font-size:13px;font-weight:600;font-family:inherit;box-shadow:0 6px 18px -6px rgba(0,0,0,.5)}
+  .fvfoot{flex:none;text-align:center;font-size:11.5px;color:#b9b2a7;
+    padding:6px 12px calc(8px + env(safe-area-inset-bottom));
+    background:rgba(29,27,24,.97);border-top:1px solid rgba(255,255,255,.1)}
+  .fvempty{padding:48px 24px;text-align:center;color:#cfc7ba;font-size:13px;line-height:1.7}
+  .fvtext{background:#fff;color:#1f1e1d;min-height:100%;padding:16px 14px;
+    font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .fvtext.md{white-space:normal}
+  .fvtext.md h1,.fvtext.md h2,.fvtext.md h3{margin:10px 0 4px;line-height:1.25}
+  .fvtext.md p{margin:4px 0}
+  .fvtext.md pre{overflow-x:auto;background:#f5f2ec;padding:8px;border-radius:8px}
+  .fvtext .csvwrap{overflow:auto;max-height:calc(100vh - 160px)}
+  .fvtext table{border-collapse:collapse;font-size:12px;min-width:100%}
+  .fvtext th,.fvtext td{border:1px solid #ddd;padding:4px 6px;white-space:nowrap;text-align:left}
+  .fvtext th{background:#f5f2ec;position:sticky;top:0}
+  .tghead{border:1px solid var(--line);background:transparent;border-radius:12px;padding:7px 11px;
+    font-size:11.5px;color:var(--muted);text-align:left;font-family:inherit;width:100%}
+  .errwrap{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0}
+  .bubble-err{max-width:100%;background:#FDECE8;border:1px solid #F0C4B8;color:#8C3A22;
+    font-size:12px;line-height:1.55;padding:8px 14px;border-radius:12px;text-align:center}
+
+  #scrim{position:fixed;inset:0;background:rgba(28,24,18,.3);z-index:40;display:none}
+  #drawer{position:fixed;top:0;bottom:0;left:0;width:min(308px,82vw);background:#FBFAF7;z-index:50;
+    transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;
+    box-shadow:24px 0 50px -18px rgba(0,0,0,.3);padding-top:env(safe-area-inset-top)}
+  #drawer.open{transform:none}
+  .dhead{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+  .dproj{display:flex;align-items:center;justify-content:space-between;font-size:14.5px;font-weight:650}
+  .dpath{font-size:10.5px;color:var(--faint);margin-top:3px}
+  .newbtn{margin:12px 16px 4px;height:42px;border-radius:13px;border:none;background:var(--accent);
+    color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+  .dlist{flex:1;overflow-y:auto;padding:6px 10px 0}
+  .dgroup{font-size:10.5px;font-weight:650;color:var(--faint);letter-spacing:.9px;padding:12px 8px 6px}
+  .sess{display:flex;align-items:flex-start;gap:9px;padding:10px 8px;border-radius:11px;border:none;background:none;width:100%;text-align:left;position:relative;padding-right:54px}
+  .sess:active{background:#F3EFE7}
+  .sess.active{background:#F3EFE7}
+  .sacts{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:1px}
+  .sacts span{display:block;position:relative;color:var(--faint);padding:10px 7px;line-height:1}
+  .sacts span::after{content:'';position:absolute;inset:-6px -4px}
+  .sacts span:active{color:var(--accent-deep)}
+  .sacts svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .sedit{font-size:13px}
+  .dnote{font-size:11.5px;color:var(--accent-deep);background:var(--accent-soft);
+    border:1px solid var(--accent-line);border-radius:9px;padding:7px 9px;margin:6px 2px}
+  .archhead{display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+  .archhead .arrow{display:inline-block;transition:transform .15s;font-size:9px}
+  .archhead.closed .arrow{transform:rotate(-90deg)}
+  .archlist.closed{display:none}
+  .sdot{width:6px;height:6px;border-radius:50%;margin-top:6px;flex:none;background:#CFC9BE}
+  .sdot.live{background:var(--green);box-shadow:0 0 0 3px rgba(62,142,98,.15)}
+  .stitle{font-size:13px;font-weight:600;color:#2C2925;line-height:1.35;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .smeta{font-size:10px;color:var(--faint);margin-top:2px}
+  .dfoot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);
+    display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
+  .pulse{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(62,142,98,.15)}
+  .pulse.off{background:#CFC9BE;box-shadow:none}
+
+  .txt h1,.txt h2,.txt h3,.txt h4{margin:7px 0 3px;line-height:1.25;font-weight:650}
+  .txt h1{font-size:18px}.txt h2{font-size:16.5px}.txt h3{font-size:15px}.txt h4{font-size:14px}
+  .txt p{margin:2px 0}
+  .txt ul,.txt ol{margin:2px 0;padding-left:18px}
+  .txt li{margin:0}
+  .txt li p{margin:0}
+  .txt code{background:#F3F0E9;padding:2px 5px;border-radius:5px;font-size:12.5px;
+    font-family:Consolas,"Cascadia Code",monospace}
+  .txt pre{background:#F7F5EF;border:1px solid var(--line);border-radius:10px;
+    padding:10px;overflow-x:auto;margin:8px 0}
+  .txt pre code{background:none;padding:0;font-size:12px;line-height:1.55}
+  .txt table{border-collapse:collapse;margin:8px 0;font-size:12.5px;display:block;overflow-x:auto;
+    font-family:inherit;-webkit-text-size-adjust:100%}
+  .txt th,.txt td{border:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
+  .txt th{background:#F7F5EF;font-weight:600}
+  .txt blockquote{border-left:3px solid var(--accent-line);padding-left:10px;color:var(--muted);margin:8px 0}
+  .txt hr{border:none;border-top:1px solid var(--line);margin:12px 0}
+  .txt a{color:var(--accent-deep)}
+  .txt strong{font-weight:650}
+  .txt img{max-width:100%;border-radius:8px}
+
+  #logModal{position:fixed;inset:0;background:rgba(28,24,18,.4);z-index:60;display:flex;
+    align-items:flex-end;justify-content:center;padding:20px}
+  #logModal.hidden{display:none}
+  .logcard{background:#fff;border-radius:18px;width:100%;max-width:380px;max-height:70vh;
+    display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px -12px rgba(0,0,0,.3)}
+  .loghead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;
+    border-bottom:1px solid var(--line);font-weight:650;font-size:15px}
+  .loghead button{border:none;background:none;color:var(--accent-deep);font-size:14px}
+  .logbody{overflow-y:auto;padding:8px 16px 20px}
+  .loggroup{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;
+    background:#FBFAF7;padding:10px 12px;margin-top:10px;font:inherit;color:var(--ink);cursor:pointer}
+  .loggroup.current{background:var(--accent-soft);border-color:var(--accent-line)}
+  .loggroup .lg-top{display:flex;align-items:center;gap:6px}
+  .loggroup .lg-title{font-weight:650;font-size:14px}
+  .loggroup .lg-badge{font-size:10px;font-weight:650;color:#fff;background:var(--accent);
+    border-radius:999px;padding:1px 7px;line-height:1.5}
+  .loggroup .lg-chev{margin-left:auto;color:var(--faint);font-size:12px}
+  .loggroup .lg-meta{font-size:11px;color:var(--faint);margin-top:3px}
+  .loggroupbody{padding:0 2px 2px}
+  .loggroupbody .logver{margin-top:12px}
+  .loggroupbody .logver:first-child{margin-top:8px}
+  .logver{font-weight:650;font-size:14px;margin-top:14px}
+  .logdate{font-size:11px;color:var(--faint);margin-left:6px;font-weight:400}
+  .logitem{font-size:13px;line-height:1.7;color:#3A362F;padding-left:14px;position:relative}
+  .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
+  .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
+    font-weight:600;margin-left:auto;padding:2px 4px}
+  /* 刷新统计默认隐藏：只保留给排障用，不占手机屏幕、不暴露会话 id */
+  #dbg{display:none;flex:none;height:14px;line-height:14px;padding:0 14px;font-size:9px;color:var(--faint);
+    position:relative;z-index:1;
+    background:var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    text-align:left;pointer-events:none;user-select:none}
+  #dbg:empty{display:none}
+  .setbar{flex:none;display:flex;gap:6px;padding:8px 12px 6px;background:var(--bg);
+    border-top:1px solid var(--line);overflow-x:auto;position:relative;z-index:1}
+  .setchip{flex:none;font-size:11.5px;color:#4A463F;background:#fff;border:1px solid var(--line);
+    padding:5px 10px;border-radius:999px;font-family:inherit;white-space:nowrap}
+  .setchip:active{background:#F3EFE7}
+  .setchip.warn{color:var(--accent-deep);border-color:var(--accent-line);background:var(--accent-soft)}
+  .setpanel{display:none;flex:none;padding:10px 12px 14px;background:#fff;
+    border-top:1px solid var(--line);max-height:45vh;overflow-y:auto;position:relative;z-index:1}
+  .setpanel.open{display:block}
+  .setgroup{margin-top:12px}
+  .setgroup:first-child{margin-top:0}
+  .setlabel{font-size:11.5px;font-weight:650;color:var(--muted);margin-bottom:5px}
+  .setgroup select{width:100%;height:38px;border-radius:10px;border:1px solid var(--line);
+    background:#fff;padding:0 10px;font-size:13px;font-family:inherit;color:var(--ink)}
+  .setnote{font-size:10.5px;color:var(--accent-deep);margin-top:5px;line-height:1.45;min-height:14px}
+  .switchrow{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;color:var(--muted);line-height:1.45}
+  .switchrow input{width:19px;height:19px;margin:1px 0 0;accent-color:var(--accent);flex:none}
+  .setrow{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--faint);
+    padding-top:10px;border-top:1px solid var(--line)}
+  .idlecfg{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:12px;color:var(--faint)}
+  .idlecfg.off{opacity:.4}
+  .idlecfg input[type=range]{flex:1;min-width:0;accent-color:var(--accent);height:22px}
+  .idlecfg b{font-weight:650;color:var(--muted);min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+  .loglink{color:var(--accent-deep);text-decoration:none;font-weight:600}
+
+  #pinModal{position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+  #pinModal.hidden{display:none}
+  #pinModal .ph{font-size:17px;font-weight:650}
+  #pinModal .ps{font-size:12.5px;color:var(--muted);text-align:center;max-width:260px;line-height:1.5}
+  #pinInput{width:250px;height:46px;border-radius:14px;border:1px solid var(--line);
+    padding:0 14px;font-size:16px;text-align:center;letter-spacing:2px;font-family:inherit;outline:none}
+  #pinBtn{width:250px;height:46px;border-radius:14px;border:none;background:var(--accent);
+    color:#fff;font-size:15px;font-weight:600}
+  #pinErr{color:var(--accent-deep);font-size:12.5px;min-height:18px}
+
+  #renameModal{position:fixed;inset:0;background:rgba(28,24,18,.35);z-index:110;display:flex;
+    align-items:center;justify-content:center;padding:24px}
+  #renameModal.hidden{display:none}
+  #renameBox{background:var(--bg);border-radius:16px;padding:18px;width:100%;max-width:320px;
+    display:flex;flex-direction:column;gap:11px}
+  #renameBox .rh{font-size:15px;font-weight:650}
+  #renameInput{height:42px;border-radius:11px;border:1px solid var(--line);padding:0 12px;
+    font-size:16px;font-family:inherit;outline:none;background:#fff}
+  .rrow{display:flex;gap:8px;justify-content:flex-end}
+  .rrow button{padding:8px 16px;border-radius:10px;font-size:13px;font-family:inherit;
+    border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .rrow .rok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<div id="wm" aria-hidden="true">
+  <div class="wmbox" id="wmBox">
+    <div class="wmbubble" id="wmBubble"><span id="wmBubbleText"></span></div>
+    <svg viewBox="0 0 512 512">
+      <g class="wm-body" fill="#D97757" fill-opacity="0.10">
+        <rect x="111" y="174" width="290" height="140"/>
+        <rect x="80" y="211" width="31" height="63"/>
+        <rect x="401" y="211" width="31" height="63"/>
+        <rect x="169" y="314" width="45" height="62"/>
+        <rect x="299" y="314" width="45" height="62"/>
+      </g>
+      <g class="eyes" fill="#8C3A22" fill-opacity="0.22">
+        <rect class="eye" x="192" y="201" width="25" height="50"/>
+        <rect class="eye" x="295" y="201" width="25" height="50"/>
+      </g>
+    </svg>
+  </div>
+</div>
+<header>
+  <button class="iconbtn" id="menuBtn" aria-label="菜单">☰</button>
+  <div class="title">
+    <b id="projName">Claude Code</b>
+    <small id="projPath"></small>
+  </div>
+  <button class="iconbtn" id="newBtn" aria-label="新对话">＋</button>
+</header>
+
+<div id="chatwrap">
+  <main id="chat" aria-live="polite">
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.2 更新日志</a></div>
+  </main>
+  <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
+</div>
+
+<div id="dbg" aria-hidden="true"></div>
+
+<div class="setbar" id="setBar">
+  <button class="setchip" id="chipModel">模型: Default</button>
+  <button class="setchip" id="chipMode">模式: Manual</button>
+  <button class="setchip" id="chipEffort">Effort: Auto</button>
+</div>
+
+<div class="setpanel" id="setPanel">
+  <div class="setgroup">
+    <div class="setlabel">模型（以电脑为基准，打开时自动同步）</div>
+    <select id="setModel">
+      <option value="">Default · 跟随电脑</option>
+      <option value="deepseek-v4-flash">deepseek-v4-flash[1M]</option>
+    </select>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">模式</div>
+    <select id="setMode">
+      <option value="default">Manual · 每次操作都审批</option>
+      <option value="auto">Auto · 自动选择是否审批</option>
+      <option value="acceptEdits">Edit automatically · 自动接受编辑</option>
+      <option value="plan">Plan · 只读规划，不改文件</option>
+      <option value="bypassPermissions">Bypass permissions · 自动批准（危险）</option>
+    </select>
+    <div class="setnote" id="modeNote"></div>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">Effort（思考强度）</div>
+    <select id="setEffort">
+      <option value="">Auto · 跟随电脑/模型默认</option>
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+      <option value="xhigh">Extra high</option>
+      <option value="max">Max</option>
+    </select>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">Ultracode（常驻多智能体编排）</div>
+    <label class="switchrow">
+      <input type="checkbox" id="setUltra">
+      <span>开启后每条指令都会尝试启用 ultracode；耗时与 token 明显增加，模型不支持时自动忽略。<br>仅影响手机下发的指令，不回写电脑设置。</span>
+    </label>
+  </div>
+  <div class="setgroup">
+    <div class="setlabel">静置陪伴模式</div>
+    <label class="switchrow">
+      <input type="checkbox" id="setIdle">
+      <span>静置一段时间后聊天淡出，小人冒气泡陪你聊天。关闭后不再触发。</span>
+    </label>
+    <div class="idlecfg" id="idleDurRow">
+      <span>等待</span>
+      <input type="range" id="setIdleSec" min="20" max="90" step="5">
+      <b id="idleSecVal">20 秒</b>
+    </div>
+  </div>
+  <div class="setgroup">
+    <div class="setrow">
+      <span id="setVer">版本</span>
+      <a class="loglink" id="setLogLink">更新日志</a>
+    </div>
+  </div>
+</div>
+
+<div class="composer">
+  <div class="imgpre" id="imgPreview" style="display:none">
+    <div class="imglist" id="imgList"></div>
+    <button id="imgClear" aria-label="移除附件">×</button>
+  </div>
+  <footer>
+    <button class="attach" id="attachBtn" aria-label="发送图片">＋</button>
+    <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv" multiple hidden>
+    <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
+    <button class="send" id="sendBtn" aria-label="发送">↑</button>
+  </footer>
+</div>
+
+<div id="scrim"></div>
+<aside id="drawer" role="navigation" aria-label="会话列表">
+  <div class="dhead">
+    <div class="dproj">
+      <span id="dProj">Claude Code</span>
+      <span style="font-size:12px;color:var(--faint)" id="dCount"></span>
+    </div>
+    <div class="dpath" id="dPath"></div>
+  </div>
+  <button class="newbtn" id="dNew">＋ 新建会话</button>
+  <div class="dlist" id="dList"></div>
+  <div class="dfoot">
+    <span class="pulse" id="hbDot"></span>
+    <span id="hbText">检查电脑状态…</span>
+    <button class="verbtn" id="logBtn">v0.14.2</button>
+  </div>
+</aside>
+
+
+<div id="logModal" class="hidden" role="dialog" aria-modal="true" aria-label="更新日志">
+  <div class="logcard">
+    <div class="loghead"><span>更新日志</span><button id="logClose">关闭</button></div>
+    <div class="logbody" id="logBody"></div>
+  </div>
+</div>
+
+<div id="pinModal" class="hidden" role="dialog" aria-modal="true" aria-label="输入 PIN">
+  <div class="ph">输入 PIN</div>
+  <div class="ps">与电脑上 cc-remote/daemon/.env 里的 CC_REMOTE_PIN 一致</div>
+  <input id="pinInput" type="password" placeholder="12 位 PIN" autocomplete="off">
+  <button id="pinBtn">进入</button>
+  <div id="pinErr"></div>
+</div>
+
+<div id="renameModal" class="hidden" role="dialog" aria-modal="true" aria-label="重命名会话">
+  <div id="renameBox">
+    <div class="rh">重命名会话</div>
+    <input id="renameInput" type="text" placeholder="输入新名称，留空恢复自动标题">
+    <div class="rrow">
+      <button id="renameCancel">取消</button>
+      <button class="rok" id="renameOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<script src="marked.min.js"></script>
+<script src="dompurify.min.js"></script>
+<script>
+marked.setOptions({ breaks: true, gfm: true });
+
+// 所有 Markdown 渲染统一走这里：消毒后再进 innerHTML。
+// DOMPurify 未加载时退化为纯文本，绝不把未消毒 HTML 写入页面。
+function renderMarkdown(src) {
+  const html = marked.parse(src || '');
+  if (window.DOMPurify) return DOMPurify.sanitize(html);
+  return String(src || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+// iOS 键盘：body 已固定定位，键盘只影响 visualViewport；这里只标记键盘状态，去掉输入区底部多余留白
+(function () {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const sync = () => {
+    document.body.classList.toggle('kbd', window.innerHeight - vv.height > 120);
+  };
+  vv.addEventListener('resize', sync);
+  window.addEventListener('orientationchange', sync);
+  sync();
+})();
+
+// iOS 的 env(safe-area-inset-top) 在旋转/独立模式下可能滞后为 0：
+// 启动时按机型算一次并保持不变，避免旋转时预览页头部高度跳变导致触摸区错位
+(function () {
+  function readEnvTop() {
+    try {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:0;visibility:hidden;'
+        + 'pointer-events:none;padding-top:env(safe-area-inset-top)';
+      document.body.appendChild(probe);
+      const v = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+      probe.remove();
+      return v;
+    } catch (e) {
+      return 0;
+    }
+  }
+  const iphone = /iPhone/.test(navigator.userAgent);
+  const h = Math.max(screen.width, screen.height);
+  const floor = iphone ? (h >= 852 ? 59 : h >= 812 ? 47 : 20) : 0;
+  const top = Math.max(readEnvTop(), floor);
+  document.documentElement.style.setProperty('--safe-top', top + 'px');
+})();
+const CFG = { url: '__CLOUDBASE_URL__', key: '__SUPABASE_KEY__' };
+const H = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' };
+const state = { sessionId: null, projectPath: 'E:\\ClaudeProjects', busy: false };
+const SETTINGS = (() => {
+  try {
+    const v2 = JSON.parse(localStorage.getItem('cc_settings_v2') || 'null');
+    if (v2) {
+      return {
+        model: v2.model || '',
+        mode: v2.mode || 'default',
+        effort: v2.effort || '',
+        ultracode: !!v2.ultracode,
+      };
+    }
+  } catch (e) { /* 忽略 */ }
+  return {
+    model: localStorage.getItem('cc_model') || '',
+    mode: localStorage.getItem('cc_mode') || 'default',
+    effort: localStorage.getItem('cc_effort') || '',
+    ultracode: false,
+  };
+})();
+function saveSettings() {
+  try { localStorage.setItem('cc_settings_v2', JSON.stringify(SETTINGS)); } catch (e) { /* 忽略 */ }
+}
+let settingsSyncTimer = null;
+let PIN = localStorage.getItem('cc_pin') || '';
+const $ = (id) => document.getElementById(id);
+const chat = $('chat');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- 静置陪伴模式：可开关、等待时间 20–90 秒 → 聊天淡出、小人凝实、气泡陪聊 ----
+const IDLE_MIN_SEC = 20;
+const IDLE_MAX_SEC = 90;
+const idleCfg = (() => {
+  const raw = parseInt(localStorage.getItem('cc_idle_sec') || '20', 10);
+  const sec = Math.min(IDLE_MAX_SEC, Math.max(IDLE_MIN_SEC, isNaN(raw) ? IDLE_MIN_SEC : raw));
+  return { enabled: localStorage.getItem('cc_idle_enabled') !== '0', sec };
+})();
+const idleMs = () => idleCfg.sec * 1000;
+const IDLE_TICK_MS = 1000;
+const WM_LINES = [
+  '你在干嘛呀？',
+  '摸鱼被我抓到啦',
+  '要不要休息一下？',
+  '我在这儿陪你～',
+  '喝口水吧',
+  '屏幕都安静好一会儿啦',
+  '代码正在偷偷长大',
+  '发呆也是工作的一部分',
+  '别走嘛，再坐一会儿',
+  '需要我讲个冷笑话吗？',
+  '伸个懒腰吧',
+  '今天也辛苦啦',
+];
+
+let idleActive = false;
+let lastActivity = Date.now();
+let idleEpoch = 0;
+let idleCheckTimer = null;
+let wmIntroTimer = null;
+let wmRotateTimer = null;
+let wmSwapTimer = null;
+let wmHideTimer = null;
+let wmBounceTimer = null;
+let wmLineIdx = -1;
+
+function idleBlocked() {
+  if (document.hidden) return true;
+  if ($('drawer').classList.contains('open')) return true;
+  if ($('setPanel').classList.contains('open')) return true;
+  if (!$('renameModal').classList.contains('hidden')) return true;
+  if (document.querySelector('.imgview.show')) return true;
+  if (document.querySelector('.fileview.show')) return true;
+  if (chat.querySelector('.approve')) return true;
+  if (!$('pinModal').classList.contains('hidden')) return true;
+  if (!$('logModal').classList.contains('hidden')) return true;
+  if (document.body.classList.contains('kbd')) return true;
+  if (document.activeElement && document.activeElement.id === 'input') return true;
+  if (state.busy) return true; // 发送/等待回复期间不算静置
+  if (chat.querySelector('.qcard')) return true; // 有待回答的问题卡片
+  return false;
+}
+
+function isWmTarget(e) {
+  const t = e && e.target;
+  return !!(t && t.closest && t.closest('#wm'));
+}
+
+function clearWmTimers() {
+  clearTimeout(wmIntroTimer); wmIntroTimer = null;
+  clearTimeout(wmRotateTimer); wmRotateTimer = null;
+  clearTimeout(wmSwapTimer); wmSwapTimer = null;
+  clearTimeout(wmHideTimer); wmHideTimer = null;
+  clearTimeout(wmBounceTimer); wmBounceTimer = null;
+  const box = $('wmBox');
+  if (box) box.classList.remove('wmbounce');
+}
+
+function nextWmLine() {
+  if (WM_LINES.length < 2) return WM_LINES[0];
+  let i;
+  do { i = Math.floor(Math.random() * WM_LINES.length); } while (i === wmLineIdx);
+  wmLineIdx = i;
+  return WM_LINES[i];
+}
+
+function setWmBubble(text, pop) {
+  const b = $('wmBubble');
+  if (!b) return;
+  clearTimeout(wmHideTimer);
+  wmHideTimer = null;
+  $('wmBubbleText').textContent = text;
+  if (pop) { b.classList.remove('show'); void b.offsetWidth; }
+  b.classList.add('show');
+}
+
+function bounceWm() {
+  const box = $('wmBox');
+  if (!box) return;
+  clearTimeout(wmBounceTimer);
+  box.classList.remove('wmbounce');
+  void box.offsetWidth;
+  box.classList.add('wmbounce');
+  wmBounceTimer = setTimeout(() => {
+    box.classList.remove('wmbounce');
+    wmBounceTimer = null;
+  }, 480);
+}
+
+function scheduleWmRotation(epoch) {
+  clearTimeout(wmRotateTimer);
+  wmRotateTimer = setTimeout(() => {
+    if (epoch !== idleEpoch || !idleActive) return;
+    $('wmBubble').classList.remove('show'); // 旧文案淡出
+    wmSwapTimer = setTimeout(() => {        // 240ms 后换字淡入
+      if (epoch !== idleEpoch || !idleActive) return;
+      setWmBubble(nextWmLine());
+      scheduleWmRotation(epoch);
+    }, 240);
+  }, 10000 + Math.random() * 4000);         // 10–14 秒一条
+}
+
+function enterIdle() {
+  if (idleActive || idleBlocked()) return;
+  idleActive = true;
+  const epoch = ++idleEpoch;
+  clearWmTimers();
+  document.body.classList.remove('wmwave');
+  document.body.classList.add('idle');
+  $('wmBubble').classList.remove('show');
+  wmIntroTimer = setTimeout(() => {         // 等淡出/凝实走完再冒泡
+    if (epoch !== idleEpoch || !idleActive) return;
+    setWmBubble(nextWmLine(), true);
+    scheduleWmRotation(epoch);
+  }, 1200);
+}
+
+function exitIdle(opts = {}) {
+  if (!idleActive) return;
+  idleActive = false;
+  idleEpoch += 1;
+  clearWmTimers();
+  document.body.classList.remove('idle');
+  lastActivity = Date.now();
+
+  if (opts.welcome === false) {             // 覆盖层/切后台：静默退出
+    $('wmBubble').classList.remove('show');
+    document.body.classList.remove('wmwave');
+    return;
+  }
+
+  // 用户唤醒：聊天 .3s 淡回、小人快速弹跳 +「你回来啦」
+  document.body.classList.add('wmwave');
+  bounceWm();
+  setWmBubble('你回来啦');
+  wmHideTimer = setTimeout(() => {
+    $('wmBubble').classList.remove('show');
+    wmHideTimer = setTimeout(() => document.body.classList.remove('wmwave'), 240);
+  }, 1500);
+}
+
+function pokeWm(e) {
+  if (!idleActive) return;
+  if (e) e.stopPropagation();
+  clearWmTimers();
+  bounceWm();
+  setWmBubble(nextWmLine(), true);
+  scheduleWmRotation(idleEpoch);
+}
+
+function markActivity(e) {
+  // 陪伴模式中点小人：换文案 + 弹跳，不算唤醒，也不重置静置计时
+  if (idleActive && isWmTarget(e)) return;
+  lastActivity = Date.now();
+  if (idleActive) exitIdle({ welcome: true });
+}
+
+['pointerdown', 'touchstart', 'keydown', 'input', 'wheel', 'focusin'].forEach((type) => {
+  document.addEventListener(type, markActivity, { capture: true, passive: true });
+});
+$('wmBox').addEventListener('click', pokeWm);
+
+idleCheckTimer = setInterval(() => {
+  if (document.hidden) return;
+  if (!idleCfg.enabled) {
+    if (idleActive) exitIdle({ welcome: false });
+    return;
+  }
+  if (idleActive) {
+    if (idleBlocked()) exitIdle({ welcome: false }); // 覆盖层出现，静默退出
+    return;
+  }
+  if (Date.now() - lastActivity >= idleMs() && !idleBlocked()) enterIdle();
+}, IDLE_TICK_MS);
+
+async function rpc(name, params = {}) {
+  const r = await fetch(`${CFG.url}/rpc/${name}`, {
+    method: 'POST', headers: H,
+    body: JSON.stringify({ p_pin: PIN, ...params }),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(text);
+  return text ? JSON.parse(text) : null;
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+// 按钮点击：iOS 旋转后偶发 click 丢失/touchend 仍有效，两种事件都接住（带去重与滑动判定）
+function bindTap(el, fn) {
+  let sx = 0;
+  let sy = 0;
+  let moved = false;
+  let last = 0;
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    sx = t.clientX;
+    sy = t.clientY;
+    moved = false;
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - sx) > 12 || Math.abs(t.clientY - sy) > 12) moved = true;
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (moved) return;
+    const now = Date.now();
+    if (now - last < 500) return;
+    last = now;
+    if (e.cancelable) e.preventDefault();
+    fn(e);
+  }, { passive: false });
+  el.addEventListener('click', () => {
+    const now = Date.now();
+    if (now - last < 500) return;
+    last = now;
+    fn();
+  });
+}
+
+function addUser(text, img) {
+  addUserBubble(text, new Date().toISOString(), img);
+  scrollBottom(true);
+}
+
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('zh-CN', {
+    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function openImageViewer(src) {
+  let v = document.getElementById('imgViewer');
+  if (!v) {
+    v = document.createElement('div');
+    v.id = 'imgViewer';
+    v.className = 'imgview';
+    const im = document.createElement('img');
+    im.id = 'imgViewerImg';
+    v.appendChild(im);
+    v.addEventListener('click', closeImageViewer);
+    document.body.appendChild(v);
+  }
+  imgViewerAnchor = captureViewerAnchor();
+  document.getElementById('imgViewerImg').src = src;
+  v.style.display = 'flex';
+  requestAnimationFrame(() => v.classList.add('show'));
+}
+
+function closeImageViewer() {
+  const v = document.getElementById('imgViewer');
+  if (!v) return;
+  v.classList.remove('show');
+  const saved = imgViewerAnchor;
+  imgViewerAnchor = null;
+  restoreViewerAnchor(saved);
+}
+
+// ---- 文件卡片 / 全屏查看器 ----
+const FILE_META = new Map();
+const FILE_LABEL = {
+  pdf: 'PDF', docx: 'DOC', doc: 'DOC', xlsx: 'XLS', xls: 'XLS',
+  pptx: 'PPT', ppt: 'PPT', png: 'IMG', jpg: 'IMG', jpeg: 'IMG',
+  webp: 'IMG', gif: 'IMG', heic: 'HEIC', heif: 'HEIC', txt: 'TXT', md: 'MD', csv: 'CSV',
+};
+let refreshingFiles = false;
+let fileViewer = null;
+let currentFile = null;
+let filePollTimer = null;
+let fileViewerAnchor = null;
+let imgViewerAnchor = null;
+
+function fmtBytes(n) {
+  if (!n) return '';
+  if (n < 1024) return n + 'B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + 'KB';
+  return (n / 1024 / 1024).toFixed(1) + 'MB';
+}
+
+function fileKind(name) {
+  return (name || '').split('.').pop().toLowerCase();
+}
+
+function fileStatusText(meta) {
+  if (!meta) return { text: '', cls: '' };
+  if (meta.status === 'ready') {
+    if (meta.view_mode === 'text') return { text: '文本', cls: '' };
+    if (meta.page_count > 0) return { text: meta.page_count + ' 页', cls: '' };
+    return { text: '原文件', cls: '' };
+  }
+  if (meta.status === 'failed') return { text: '预览失败', cls: 'failed' };
+  return { text: '转换中…', cls: 'pending' };
+}
+
+function updateFileCard(card) {
+  const id = card.dataset.fileId;
+  const meta = FILE_META.get(id);
+  if (!meta) return;
+  const nameEl = card.querySelector('.fname');
+  const metaEl = card.querySelector('.fmeta');
+  const statEl = card.querySelector('.fstat');
+  const icon = card.querySelector('.ficon');
+  if (meta.name) nameEl.textContent = meta.name;
+  const parts = [
+    FILE_LABEL[meta.kind] || FILE_LABEL[fileKind(meta.name || '')] || '',
+    fmtBytes(meta.size),
+    meta.page_count && meta.view_mode !== 'text' ? meta.page_count + ' 页' : '',
+  ].filter(Boolean);
+  metaEl.textContent = parts.join(' · ');
+  const st = fileStatusText(meta);
+  statEl.textContent = st.text;
+  statEl.className = 'fstat ' + st.cls;
+  if (meta.thumb_url) {
+    let im = icon.querySelector('img');
+    if (!im) {
+      im = document.createElement('img');
+      im.loading = 'lazy';
+      im.referrerPolicy = 'no-referrer';
+      im.addEventListener('error', () => im.remove());
+      icon.textContent = '';
+      icon.appendChild(im);
+    }
+    if (im.getAttribute('src') !== meta.thumb_url) im.src = meta.thumb_url;
+  }
+}
+
+function renderFileCard(m) {
+  const tn = m.tool_name || '';
+  const id = tn.startsWith('file:') ? tn.slice(5) : '';
+  const raw = m.content || '';
+  const isUpload = raw.startsWith('[上传]');
+  const fallback = raw.replace(/^\[(文件|上传)\]\s*/, '') || '文件';
+  const wrap = el('div', 'filemsg' + (isUpload ? ' upload' : ''));
+  if (!id) {
+    wrap.appendChild(el('div', 'bubble-user', raw));
+    chat.appendChild(wrap);
+    return;
+  }
+  const card = el('button', 'filecard');
+  card.dataset.fileId = id;
+  const meta = FILE_META.get(id);
+  const icon = el('span', 'ficon',
+    FILE_LABEL[(meta && meta.kind) || fileKind(fallback)] || 'FILE');
+  const body = el('div', 'fbody');
+  const name = el('div', 'fname', (meta && meta.name) || fallback);
+  const metaEl = el('div', 'fmeta', '');
+  const stat = el('span', 'fstat', '');
+  body.append(name, metaEl);
+  card.append(icon, body, stat);
+  card.addEventListener('click', () => openFileViewer(id, name.textContent));
+  wrap.appendChild(card);
+  chat.appendChild(wrap);
+  updateFileCard(card);
+}
+
+async function refreshFiles() {
+  if (!state.sessionId || document.hidden || refreshingFiles) return;
+  if (!document.querySelector('.filecard')) return;
+  refreshingFiles = true;
+  try {
+    const rows = await rpc('cc_list_files', { p_session: state.sessionId });
+    FILE_META.clear();
+    for (const r of rows || []) {
+      if (r && r.id) FILE_META.set(r.id, r);
+    }
+    document.querySelectorAll('.filecard').forEach(updateFileCard);
+  } catch (e) {
+    /* 忽略：保留旧状态 */
+  } finally {
+    refreshingFiles = false;
+  }
+}
+setInterval(refreshFiles, 4000);
+
+function ensureFileViewer() {
+  if (fileViewer) return fileViewer;
+  const v = el('div', 'fileview');
+  v.id = 'fileViewer';
+  const head = el('div', 'fvhead');
+  const back = el('button', null, '‹');
+  back.id = 'fvBack';
+  back.setAttribute('aria-label', '返回');
+  const title = el('div', 'fvtitle');
+  title.id = 'fvTitle';
+  const share = el('button', null, '分享');
+  share.id = 'fvShare';
+  share.disabled = true;
+  head.append(back, title, share);
+  const body = el('div', 'fvbody');
+  body.id = 'fvBody';
+  const foot = el('div', 'fvfoot');
+  foot.id = 'fvFoot';
+  // 右下角悬浮关闭：不依赖顶部状态栏区域，作为返回按钮的兜底
+  const closeBtn = el('button', 'fvclose', '关闭');
+  closeBtn.id = 'fvClose';
+  v.append(head, body, foot, closeBtn);
+  document.body.appendChild(v);
+  bindTap(back, closeFileViewer);
+  bindTap(share, shareCurrentFile);
+  bindTap(closeBtn, closeFileViewer);
+  fileViewer = { v, body, title, share, foot, observer: null, shareBlob: null, shareInfo: null };
+  return fileViewer;
+}
+
+function closeFileViewer() {
+  if (!fileViewer) return;
+  clearTimeout(filePollTimer);
+  filePollTimer = null;
+  if (fileViewer.observer) {
+    fileViewer.observer.disconnect();
+    fileViewer.observer = null;
+  }
+  fileViewer.v.classList.remove('show');
+  fileViewer.body.innerHTML = '';
+  fileViewer.body.onscroll = null;
+  fileViewer.foot.textContent = '';
+  fileViewer.share.disabled = true;
+  fileViewer.share.textContent = '分享';
+  fileViewer.shareBlob = null;
+  fileViewer.shareInfo = null;
+  currentFile = null;
+  const saved = fileViewerAnchor;
+  fileViewerAnchor = null;
+  restoreViewerAnchor(saved);
+}
+
+// iOS 旋转后 fixed 层的触摸坐标可能还停在旧视口（WebKit bug 191872 / OpenRadar 11207363）：
+// 旋转/尺寸变化时重新合成一次，强制固定层按新视口重排，避免按钮可见但点不动
+function nudgeOpenOverlays() {
+  const nodes = [fileViewer && fileViewer.v, document.getElementById('imgViewer')];
+  for (const n of nodes) {
+    if (!n || !n.classList.contains('show')) continue;
+    const scroller = n.querySelector('.fvbody');
+    const top = scroller ? scroller.scrollTop : 0;
+    n.style.display = 'none';
+    void n.offsetHeight; // 强制整棵子树重新布局，重建触摸命中区域
+    n.style.display = 'flex';
+    if (scroller) scroller.scrollTop = top;
+  }
+}
+let overlayNudgeTimer = null;
+function scheduleOverlayNudge() {
+  clearTimeout(overlayNudgeTimer);
+  overlayNudgeTimer = setTimeout(nudgeOpenOverlays, 320);
+  // iOS 旋转动画结束后再补一次，覆盖慢速旋转/尺寸抖动
+  setTimeout(nudgeOpenOverlays, 900);
+}
+window.addEventListener('orientationchange', scheduleOverlayNudge);
+window.addEventListener('resize', scheduleOverlayNudge);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleOverlayNudge);
+
+// 兜底：预览打开时，如果点击没有落在预览层上（iOS 旋转后命中区域失效导致“点透”），
+// 直接用这次点击关闭预览，避免卡死在预览里。正常点击预览层内部不受影响。
+document.addEventListener('click', (e) => {
+  const fv = fileViewer && fileViewer.v;
+  if (fv && fv.classList.contains('show') && !fv.contains(e.target)) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeFileViewer();
+    return;
+  }
+  const iv = document.getElementById('imgViewer');
+  if (iv && iv.classList.contains('show') && !iv.contains(e.target)) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeImageViewer();
+  }
+}, true);
+
+// 最终兜底：iOS 旋转回竖屏后可能整页触摸失效（按钮全点不动），
+// 所以切回竖屏时自动关闭预览；关闭时会把聊天恢复到打开前的阅读位置
+let portraitCloseTimer = null;
+function closeViewersIfPortrait() {
+  if (window.innerWidth > window.innerHeight) return; // 仍是横屏
+  if (fileViewer && fileViewer.v.classList.contains('show')) closeFileViewer();
+  const iv = document.getElementById('imgViewer');
+  if (iv && iv.classList.contains('show')) closeImageViewer();
+}
+(function () {
+  const mq = window.matchMedia('(orientation: portrait)');
+  const onChange = (e) => {
+    if (!e.matches) return; // 只处理切回竖屏
+    clearTimeout(portraitCloseTimer);
+    portraitCloseTimer = setTimeout(closeViewersIfPortrait, 350);
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onChange);
+  else if (mq.addListener) mq.addListener(onChange);
+  window.addEventListener('orientationchange', () => {
+    clearTimeout(portraitCloseTimer);
+    portraitCloseTimer = setTimeout(closeViewersIfPortrait, 400);
+  });
+})();
+
+// 打开预览时记住聊天位置，退出时还原——避免查看图片后跳回最新消息
+function captureViewerAnchor() {
+  if (stickBottom) return null;
+  const a = captureAnchor();
+  return a ? { key: a.key, offset: a.offset, top: chat.scrollTop } : { key: '', offset: 0, top: chat.scrollTop };
+}
+
+function restoreViewerAnchor(saved) {
+  if (!saved) return;
+  suppressScrollTrack = true;
+  stickBottom = false;
+  const node = saved.key
+    ? Array.from(chat.children).find((n) => n.dataset && n.dataset.mkey === saved.key)
+    : null;
+  if (node && node.getClientRects().length) {
+    const top = chat.getBoundingClientRect().top;
+    const cur = node.getBoundingClientRect().top - top;
+    chat.scrollTop += cur - saved.offset;
+  } else {
+    chat.scrollTop = saved.top;
+  }
+  setTimeout(() => { suppressScrollTrack = false; }, 150);
+}
+
+async function openFileViewer(id, name) {
+  if (idleActive) exitIdle({ welcome: false });
+  fileViewerAnchor = captureViewerAnchor();
+  const v = ensureFileViewer();
+  currentFile = { id, name: name || '文件', meta: null, attempts: 0, refreshed: false };
+  v.title.textContent = currentFile.name;
+  v.body.innerHTML = '<div class="fvempty">正在读取文件…</div>';
+  v.foot.textContent = '';
+  v.share.disabled = true;
+  v.share.textContent = '分享';
+  v.shareBlob = null;
+  v.shareInfo = null;
+  v.body.onscroll = null;
+  v.v.style.display = 'flex';
+  requestAnimationFrame(() => v.v.classList.add('show'));
+  await loadFileViewer(false);
+}
+
+async function loadFileViewer(refresh) {
+  if (!currentFile) return;
+  const f = currentFile;
+  clearTimeout(filePollTimer);
+  filePollTimer = null;
+  try {
+    const info = await rpc('cc_get_file', { p_file: f.id, p_refresh: !!refresh });
+    if (!currentFile || currentFile.id !== f.id) return;
+    if (!info) {
+      showFileEmpty('文件已过期或不存在');
+      return;
+    }
+    f.meta = info;
+    if (info.status === 'expired') {
+      showFileEmpty('文件已过期（保留 30 天）');
+      return;
+    }
+    if (info.status === 'pending' || info.status === 'converting') {
+      if (f.attempts++ < 60) {
+        showFileEmpty('正在转换文件…');
+        filePollTimer = setTimeout(() => loadFileViewer(false), 1500);
+      } else {
+        showFileEmpty('转换超时，请稍后重试', true);
+      }
+      return;
+    }
+    if (info.status === 'failed') {
+      showFileEmpty('预览生成失败：' + (info.error || '未知错误'), true);
+      if (info.orig_url) enableShare(info);
+      return;
+    }
+    const v = fileViewer;
+    v.title.textContent = info.name || f.name;
+    if (info.orig_url) enableShare(info);
+    if (info.view_mode === 'text') {
+      renderFileText(info);
+      return;
+    }
+    if (info.view_mode === 'image') {
+      renderFileImage(info);
+      return;
+    }
+    renderFilePages(info);
+  } catch (err) {
+    showFileEmpty('加载失败：' + (err.message || err), true);
+  }
+}
+
+function showFileEmpty(text, retry) {
+  const v = fileViewer;
+  if (!v) return;
+  v.body.innerHTML = '';
+  const d = el('div', 'fvempty', text);
+  if (retry && currentFile) {
+    const b = el('button', 'btn-p', '重试');
+    b.style.marginTop = '14px';
+    b.addEventListener('click', () => loadFileViewer(false));
+    d.appendChild(document.createElement('br'));
+    d.appendChild(b);
+  }
+  v.body.appendChild(d);
+  v.foot.textContent = '';
+}
+
+function renderFileText(info) {
+  const v = fileViewer;
+  v.body.innerHTML = '';
+  const d = el('div', 'fvtext');
+  const text = info.text_content || '';
+  if (info.kind === 'md') {
+    d.classList.add('md');
+    d.innerHTML = renderMarkdown(text);
+  } else if (info.kind === 'csv') {
+    d.appendChild(renderCsvTable(text));
+  } else {
+    d.textContent = text;
+  }
+  v.body.appendChild(d);
+  v.foot.textContent = '文本 · ' + text.length + ' 字符';
+}
+
+function renderCsvTable(text) {
+  const wrap = el('div', 'csvwrap');
+  const table = el('table');
+  const rows = text.split(/\r?\n/).filter((x) => x.length).slice(0, 500);
+  rows.forEach((line, ri) => {
+    const tr = document.createElement('tr');
+    line.split(',').slice(0, 20).forEach((c) => {
+      const td = document.createElement(ri === 0 ? 'th' : 'td');
+      td.textContent = c;
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function renderFileImage(info) {
+  const v = fileViewer;
+  v.body.innerHTML = '';
+  const url = info.orig_url || (info.preview_urls || [])[0];
+  if (!url) {
+    showFileEmpty('图片不可用');
+    return;
+  }
+  const p = el('div', 'fvpage');
+  const im = document.createElement('img');
+  im.src = url;
+  im.referrerPolicy = 'no-referrer';
+  // 部分浏览器（桌面 Chromium）不能直接解码 HEIC：回退到缩略图
+  im.addEventListener('error', () => {
+    const fb = info.thumb_url || (info.preview_urls || [])[0];
+    if (fb && im.src !== fb) {
+      im.src = fb;
+      v.foot.textContent = '当前浏览器不支持该原图格式，显示缩略图';
+    }
+  });
+  p.appendChild(im);
+  v.body.appendChild(p);
+  v.foot.textContent = '图片';
+}
+
+function renderFilePages(info) {
+  const v = fileViewer;
+  v.body.innerHTML = '';
+  if (v.observer) {
+    v.observer.disconnect();
+    v.observer = null;
+  }
+  const urls = info.preview_urls || [];
+  if (!urls.length) {
+    showFileEmpty('无法生成预览，可分享原文件');
+    return;
+  }
+  const total = info.page_count || urls.length;
+  const pages = [];
+  urls.forEach((url, i) => {
+    const p = el('div', 'fvpage');
+    const ph = el('div', 'fph', '第 ' + (i + 1) + ' 页');
+    const im = document.createElement('img');
+    im.alt = '第 ' + (i + 1) + ' 页';
+    im.loading = 'lazy';
+    im.referrerPolicy = 'no-referrer';
+    im.dataset.src = url;
+    im.addEventListener('load', () => ph.remove());
+    im.addEventListener('error', () => {
+      if (!currentFile || currentFile.refreshed) return;
+      currentFile.refreshed = true;
+      showFileEmpty('链接已过期，正在刷新…');
+      setTimeout(() => loadFileViewer(true), 1200);
+    });
+    p.append(ph, im);
+    v.body.appendChild(p);
+    pages.push(p);
+  });
+  const updatePage = () => {
+    const top = v.body.getBoundingClientRect().top;
+    let idx = 0;
+    pages.forEach((p, i) => {
+      if (p.getBoundingClientRect().top - top <= 40) idx = i;
+    });
+    v.foot.textContent = (idx + 1) + ' / ' + total +
+      (total > urls.length ? `（预览前 ${urls.length} 页）` : '');
+  };
+  v.body.onscroll = updatePage;
+  updatePage();
+  const load = (p) => {
+    const im = p.querySelector('img');
+    if (im && !im.src && im.dataset.src) im.src = im.dataset.src;
+  };
+  if ('IntersectionObserver' in window) {
+    v.observer = new IntersectionObserver(
+      (entries) => entries.forEach((e) => { if (e.isIntersecting) load(e.target); }),
+      { root: v.body, rootMargin: '600px 0px' }
+    );
+    pages.forEach((p) => v.observer.observe(p));
+  } else {
+    pages.forEach(load);
+  }
+}
+
+function enableShare(info) {
+  const v = fileViewer;
+  if (!v) return;
+  v.shareInfo = info;
+  v.shareBlob = null;
+  v.share.textContent = '分享';
+  v.share.disabled = !info.orig_url;
+  if (!info.orig_url) return;
+  if (info.size && info.size <= 10 * 1024 * 1024 && navigator.canShare) {
+    const fid = info.id;
+    fetch(info.orig_url, { mode: 'cors', credentials: 'omit' })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (!blob || !currentFile || currentFile.id !== fid) return;
+        v.shareBlob = new File([blob], info.name || currentFile.name, {
+          type: info.mime || blob.type || 'application/octet-stream',
+        });
+      })
+      .catch(() => { /* CORS 失败时分享按钮回退打开链接 */ });
+  }
+}
+
+async function shareCurrentFile() {
+  const v = fileViewer;
+  const info = v && v.shareInfo;
+  if (!info || !info.orig_url) return;
+  const fallbackOpen = () => {
+    const a = document.createElement('a');
+    a.href = info.orig_url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.click();
+  };
+  try {
+    if (v.shareBlob && navigator.canShare && navigator.canShare({ files: [v.shareBlob] })) {
+      await navigator.share({ files: [v.shareBlob] });
+      return;
+    }
+    if (!v.shareBlob) {
+      v.share.textContent = '准备中…';
+      v.share.disabled = true;
+      const r = await fetch(info.orig_url, { mode: 'cors', credentials: 'omit' });
+      if (!r.ok) throw new Error('下载失败');
+      const blob = await r.blob();
+      v.shareBlob = new File([blob], info.name || 'file', {
+        type: info.mime || blob.type || 'application/octet-stream',
+      });
+      v.share.textContent = '分享';
+      v.share.disabled = false;
+      if (navigator.canShare && navigator.canShare({ files: [v.shareBlob] })) {
+        await navigator.share({ files: [v.shareBlob] });
+        return;
+      }
+    }
+    fallbackOpen();
+  } catch (e) {
+    v.share.textContent = '再次点击分享';
+    v.share.disabled = false;
+    if (!v.shareBlob) fallbackOpen();
+  }
+}
+
+function addUserBubble(text, ts, img) {
+  const wrap = el('div', 'ubwrap');
+  const bubble = el('div', 'bubble-user', text);
+  if (img) {
+    const im = document.createElement('img');
+    im.src = img;
+    im.className = 'ubimg';
+    im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(img); });
+    bubble.appendChild(im);
+    const h0 = im.getBoundingClientRect().height;
+    if (!im.complete) im.addEventListener('load', () => compensateImageLoad(im, h0), { once: true });
+  }
+  wrap.appendChild(bubble);
+  if (ts) wrap.appendChild(el('div', 'ubtime', fmtTime(ts)));
+  chat.appendChild(wrap);
+}
+
+function addAssistantShell() {
+  const wrap = el('div', 'msg');
+  const who = el('div', 'who');
+  who.append(el('span', 'dot'), document.createTextNode('Claude'));
+  const txt = el('div', 'txt');
+  wrap.append(who, txt);
+  chat.appendChild(wrap);
+  scrollBottom();
+  return txt;
+}
+
+let turnTools = [];
+// 当前流式回复的助手文本节点：工具卡插入后仍能准确定位（重绘后脱离 DOM 则停止写入）
+let currentAssistantTxt = null;
+
+function makeToolCard(name, detail) {
+  const card = el('div', 'tool');
+  const body = el('div');
+  body.append(el('div', 'tn', name || 'tool'), el('div', 'tm', detail || ''));
+  card.append(body, el('span', 'tok', '✓'));
+  return card;
+}
+
+function addToolCard(name, detail) {
+  const card = makeToolCard(name, detail);
+  chat.appendChild(card);
+  turnTools.push(card);
+  scrollBottom();
+  return card;
+}
+
+// 回答生成后把本轮工具卡折叠成一行，点击可展开
+function collapseTurnTools() {
+  const tools = turnTools.splice(0);
+  if (!tools.length) return;
+  const head = el('button', 'tghead');
+  const setLabel = (open) => { head.textContent = (open ? '▾ ' : '▸ ') + tools.length + ' 个操作'; };
+  setLabel(false);
+  tools.forEach((c) => { c.style.display = 'none'; });
+  head.addEventListener('click', () => {
+    const hidden = tools[0].style.display === 'none';
+    tools.forEach((c) => { c.style.display = hidden ? '' : 'none'; });
+    setLabel(hidden);
+  });
+  chat.insertBefore(head, tools[0]);
+}
+
+function addCost(text) {
+  chat.appendChild(el('div', 'cost', text));
+  scrollBottom();
+}
+
+// 浮动提示：不随聊天重绘消失（暂停等瞬时状态用它）
+let toastEl = null;
+let toastTimer = null;
+function showToast(text) {
+  if (!toastEl) {
+    toastEl = el('div', 'toast');
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
+// 本地暂存的已发送用户消息：暂停/取消导致电脑端来不及写入会话时，消息也不会凭空消失
+function cacheSentUser(sid, text, ts) {
+  if (!sid || !text) return;
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_sent') || '{}');
+    const list = all[sid] || [];
+    if (list.some((x) => x.text === text && x.ts === ts)) return;
+    list.push({ text, ts });
+    all[sid] = list.slice(-20);
+    localStorage.setItem('cc_sent', JSON.stringify(all));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedSentUser(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_sent') || '{}');
+    return all[sid] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// 暂停卡片：写进本地缓存，切换会话/重开 App 后仍能看到哪条对话被暂停
+function cachePaused(sid, rec) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_paused') || '{}');
+    const key = sid || '_global';
+    const list = all[key] || [];
+    if (rec.cmd && list.some((x) => x.cmd === rec.cmd)) return list;
+    list.push(rec);
+    all[key] = list.slice(-20);
+    localStorage.setItem('cc_paused', JSON.stringify(all));
+    return all[key];
+  } catch (e) {
+    return [];
+  }
+}
+
+function cachedPaused(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_paused') || '{}');
+    return all[sid || '_global'] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function makePausedCard(ts) {
+  const wrap = el('div', 'pausedcard');
+  const icon = el('div', 'picon');
+  const body = el('div', 'pbody');
+  body.appendChild(el('div', 'ptitle', '对话已暂停'));
+  body.appendChild(el('div', 'pdesc', '电脑端已停止执行这个任务，重新发送即可继续。'));
+  wrap.append(icon, body);
+  if (ts) wrap.appendChild(el('div', 'ptime', fmtTime(ts)));
+  return wrap;
+}
+
+function notePaused(cmdId) {
+  const sid = state.sessionId;
+  const key = cmdId || currentCommandId || '';
+  const ts = new Date().toISOString();
+  const before = sid ? cachedPaused(sid) : [];
+  const exists = !!(key && before.some((x) => x.cmd === key));
+  if (sid && !exists) cachePaused(sid, { cmd: key, ts });
+  if (exists) return;
+  chat.appendChild(makePausedCard(ts));
+  scrollBottom();
+}
+
+function handleEvent(ev) {
+  const p = ev.payload || {};
+  if (p.type === 'text' && p.text) {
+    // 完整消息（关闭逐字流式时）
+    const last = (currentAssistantTxt && currentAssistantTxt.isConnected)
+      ? currentAssistantTxt
+      : null;
+    if (last) {
+      last.dataset.raw = p.text;
+      last.innerHTML = renderMarkdown(p.text);
+    }
+    scrollBottom();
+  } else if (p.type === 'delta' && p.text) {
+    const last = (currentAssistantTxt && currentAssistantTxt.isConnected)
+      ? currentAssistantTxt
+      : null;
+    if (last) {
+      const raw = (last.dataset.raw || '') + p.text;
+      last.dataset.raw = raw;
+      last.innerHTML = renderMarkdown(raw);
+    }
+    scrollBottom();
+  } else if (p.type === 'tool_use') {
+    if (p.name === 'AskUserQuestion' || p.name === 'Question') {
+      // 问题卡片统一走审批通道渲染（renderApprovalQuestion），
+      // 这里快速补查几次；审批记录稍后写入时由 2 秒轮询兜底，避免闪现旧卡片
+      checkApprovals();
+      setTimeout(checkApprovals, 400);
+      setTimeout(checkApprovals, 1200);
+    } else {
+      addToolCard(p.name, p.input && JSON.stringify(p.input).slice(0, 60));
+    }
+  } else if (p.type === 'result') {
+    if (p.subtype === 'cancelled') {
+      showToast('当前任务已暂停');
+      notePaused(currentCommandId);
+      LAST_SEND = null;
+      // 还没产出任何文字时，去掉空的 Claude 气泡
+      const msgs = chat.querySelectorAll('.msg');
+      const last = msgs[msgs.length - 1];
+      const t = last && last.querySelector('.txt');
+      if (last && t && !t.textContent.trim()) last.remove();
+    }
+    collapseTurnTools();
+    // 新会话的 session_id 由 SDK 生成，只能从 result 事件拿到；拿到后立即启动会话刷新
+    if (p.session_id) {
+      if (p.session_id !== state.sessionId) {
+        state.sessionId = p.session_id;
+        if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
+        refreshSession();
+      }
+      flushImageCache(p.session_id);
+      rememberCurrentSession();
+    }
+    LAST_SEND = null; // 成功，不记录为失败发送
+    addCost(`${p.duration_ms || 0}ms · $${(p.cost_usd ?? 0).toFixed(4)} · ${(p.session_id || '').slice(0, 8)}`);
+  } else if (p.type === 'error') {
+    handleSendError(p.message || '未知错误');
+  }
+}
+
+let cmdRunning = false;
+let cmdWatchTimer = null;
+let swReloadPending = false; // 新版本就绪但正在执行任务：等结束再刷新
+
+function setSendState(running) {
+  const btn = $('sendBtn');
+  if (!btn) return;
+  btn.disabled = false;
+  btn.classList.toggle('stop', !!running);
+  if (!running) {
+    btn.classList.remove('cancelling');
+    delete btn.dataset.cancelling;
+  }
+  btn.textContent = running ? '' : '↑';
+  btn.setAttribute('aria-label', running ? '暂停当前任务' : '发送');
+  // 任务结束且先前有新版本待刷新：现在再 reload，避免打断执行
+  if (!running && swReloadPending) {
+    swReloadPending = false;
+    setTimeout(() => location.reload(), 800);
+  }
+}
+
+function stopCmdWatch() {
+  if (cmdWatchTimer) { clearInterval(cmdWatchTimer); cmdWatchTimer = null; }
+  cmdRunning = false;
+}
+
+// 审批只在命令执行期间轮询；命令结束后必须停掉，避免永久 RPC 与跨会话旧卡片
+function stopApprovalPoll() {
+  if (approvalPoll) { clearInterval(approvalPoll); approvalPoll = null; }
+}
+
+// 任务可能比事件轮询（60 秒）更久：持续查命令状态，结束后再把按钮恢复成发送
+function watchCommand(cmdId) {
+  stopCmdWatch();
+  cmdRunning = true;
+  setSendState(true);
+  const tick = async () => {
+    try {
+      const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
+      const st = meta && meta.status;
+      if (!meta || st === 'done' || st === 'failed' || st === 'cancelled') {
+        stopCmdWatch();
+        stopApprovalPoll();
+        currentAssistantTxt = null;
+        if (currentCommandId === cmdId) currentCommandId = null;
+        setSendState(false);
+        if (st === 'cancelled') {
+          showToast('当前任务已暂停');
+          notePaused(cmdId);
+        }
+      }
+    } catch (e) { /* 网络抖动：下次再查 */ }
+  };
+  tick();
+  cmdWatchTimer = setInterval(tick, 3000);
+}
+
+async function cancelCurrentTask() {
+  if (!currentCommandId) { stopCmdWatch(); setSendState(false); return; }
+  const btn = $('sendBtn');
+  if (btn.dataset.cancelling === '1') return;
+  btn.dataset.cancelling = '1';
+  btn.classList.add('cancelling');
+  try {
+    await rpc('cc_cancel_command', { p_command: currentCommandId });
+  } catch (e) {
+    showToast('暂停失败：' + (e.message || e));
+    btn.classList.remove('cancelling');
+    delete btn.dataset.cancelling;
+  }
+}
+
+async function send() {
+  const input = $('input');
+  const prompt = input.value.trim();
+  if ((!prompt && !PENDING_IMAGES.length && !PENDING_DOCS.length) || state.busy) return;
+  state.busy = true;
+  setSendState(true);
+  input.value = '';
+  autoGrow();
+  // 附件托盘可能先用原图占位、压缩仍在后台跑；发送前等压缩图补齐
+  if (PENDING_COMPRESSING > 0) {
+    try { await PENDING_COMPRESS; } catch (e) { /* 单张失败已单独提示 */ }
+  }
+  const imgs = PENDING_IMAGES.filter((s) => typeof s === 'string' && s.startsWith('data:'));
+  const docs = PENDING_DOCS.slice();
+  const fallbackText = imgs.length
+    ? (imgs.length > 1 ? `[${imgs.length} 张图片]` : '[图片]')
+    : (docs.length ? docs.map((d) => '📄 ' + d.name).join('、') : '');
+  // 手机端气泡直接显示原图（原格式，零转码）；压缩图只用于模型输入与刷新后的缓存
+  const firstOrig = PENDING_ORIGINALS.find((o) => o && o.file && o.url);
+  const displayImg = firstOrig ? firstOrig.url : (imgs[0] || null);
+  if (firstOrig && prompt) {
+    const oldUrl = SESSION_ORIGINAL_IMGS[prompt];
+    if (oldUrl && oldUrl !== firstOrig.url) {
+      try { URL.revokeObjectURL(oldUrl); } catch (_) {}
+    }
+    SESSION_ORIGINAL_IMGS[prompt] = firstOrig.url;
+  }
+  const sentTs = new Date().toISOString();
+  addUser(prompt || fallbackText, displayImg);
+  LAST_SEND = { text: prompt, img: displayImg, ts: sentTs };
+  const txtEl = addAssistantShell();
+  currentAssistantTxt = txtEl;
+  // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
+  if (state.sessionId && !refreshTimer) {
+    refreshTimer = setInterval(refreshSession, 3000);
+  }
+
+  let gotFinal = false; // 是否收到 result/error（用来判断回复彻底结束）
+  let sidPoll = null; // 新会话拿 session_id 的轮询（异常路径也要能清掉）
+  try {
+    const sendArgs = {
+      p_prompt: prompt, p_session: state.sessionId, p_project: state.projectPath,
+      p_model: (SETTINGS.model || '').replace(/\[[^\]]*\]$/, '') || null, // 去掉 [1M] 后缀，否则模型名无法识别
+      p_mode: SETTINGS.mode || null,
+      p_effort: SETTINGS.effort || null,
+    };
+    // 原图（保留质量与 EXIF；GPS 由电脑端 worker 移除）
+    const originals = [];
+    let originalTotal = 0;
+    for (const o of PENDING_ORIGINALS) {
+      if (!o || !o.send || !o.file) continue;
+      if (originalTotal + (o.size || 0) > MAX_ORIGINAL_TOTAL) {
+        addCost('原图总大小超过 40MB，超出部分仅发送压缩图');
+        break;
+      }
+      try {
+        const data = await readAsDataURL(o.file);
+        originals.push({ data, name: o.name, mime: o.mime || 'application/octet-stream' });
+        originalTotal += o.size || 0;
+      } catch (err) {
+        addCost('原图读取失败：' + (err.message || err));
+      }
+    }
+    const fullArgs = {
+      ...sendArgs,
+      p_ultracode: !!SETTINGS.ultracode,
+      p_images: imgs.length > 1 ? imgs : null,
+      p_image: imgs.length === 1 ? imgs[0] : null, // 单图走旧字段，SQL 未升级也能用
+      p_file: docs.length === 1 ? docs[0].data : null,
+      p_file_name: docs.length === 1 ? docs[0].name : null,
+      p_file_mime: docs.length === 1 ? docs[0].mime : null,
+      ...(docs.length > 1
+        ? { p_files: docs.map((d) => ({ data: d.data, name: d.name, mime: d.mime })) }
+        : {}),
+    };
+    const legacyFallback = async () => {
+      // 云端还没执行对应的 SQL（旧版 cc_send 无新参数）时回退；带附件时不静默丢弃
+      if (docs.length > 1) throw new Error('多文件发送失败：请先在 CloudBase 执行 cloudbase-files-multi.sql');
+      if (imgs.length) throw new Error('图片发送失败：云端可能还没执行 cloudbase-images.sql');
+      if (docs.length === 1) throw new Error('文档发送失败：云端可能还没执行 cloudbase-file.sql');
+      return await rpc('cc_send', sendArgs);
+    };
+    let cmdId;
+    try {
+      cmdId = await rpc('cc_send', originals.length ? { ...fullArgs, p_originals: originals } : fullArgs);
+    } catch (e) {
+      if (originals.length) {
+        try {
+          // 原图 SQL 还没执行：先去掉 p_originals 重发，避免整条消息失败
+          cmdId = await rpc('cc_send', fullArgs);
+          addCost('原图通道未启用（请先执行 cloudbase-originals.sql），本次仅发送压缩图');
+        } catch (e2) {
+          cmdId = await legacyFallback();
+        }
+      } else {
+        cmdId = await legacyFallback();
+      }
+    }
+    if (imgs.length) {
+      // 只有带文字、且已交给聊天气泡的原图 URL 需要保留（供重绘显示）；其余释放
+      const keepUrl = (prompt && firstOrig) ? firstOrig.url : null;
+      for (const o of PENDING_ORIGINALS) {
+        if (o && o.url && o.url !== keepUrl) {
+          try { URL.revokeObjectURL(o.url); } catch (_) {}
+        }
+      }
+      PENDING_IMAGES = [];
+      PENDING_ORIGINALS = [];
+      if (state.sessionId) {
+        // 已有会话：立即写缓存，避免首次刷新早于缓存写入导致气泡图片消失
+        cacheImage(state.sessionId, imgs[0], prompt);
+        PENDING_CACHE_IMG = null;
+      } else {
+        PENDING_CACHE_IMG = imgs[0]; // 新会话：等 session_id 拿到后再写
+      }
+      renderPendingImages();
+      $('imgPreview').style.display = 'none';
+    }
+    if (docs.length) {
+      PENDING_DOCS = [];
+      renderPendingImages();
+      if (!PENDING_IMAGES.length) $('imgPreview').style.display = 'none';
+    }
+    currentCommandId = cmdId;
+    // 记下这条消息：命令被暂停时电脑端可能来不及写进会话，重绘后仍要能显示
+    if (state.sessionId) cacheSentUser(state.sessionId, prompt, sentTs);
+    if (!approvalPoll) approvalPoll = setInterval(checkApprovals, 2000);
+    // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新。
+    // 注意：事件轮询结束时不能停掉它——新会话的 session_id 可能还没写入，停掉就再也不会刷新了。
+    let sidTries = 0;
+    sidPoll = setInterval(async () => {
+      sidTries += 1;
+      if (sidTries > 150) { clearInterval(sidPoll); return; } // 5 分钟上限
+      try {
+        const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
+        if (meta && meta.session_id) {
+          state.sessionId = meta.session_id;
+          flushImageCache(state.sessionId);
+          cacheSentUser(state.sessionId, prompt, sentTs);
+          rememberCurrentSession();
+          clearInterval(sidPoll);
+          if (!refreshTimer) refreshTimer = setInterval(refreshSession, 3000);
+          refreshSession();
+        }
+      } catch (e) {
+        /* 忽略 */
+      }
+    }, 2000);
+
+    let offset = 0;
+    const started = Date.now();
+    while (true) {
+      const evs = await rpc('cc_fetch_events', { p_command: cmdId, p_offset: offset });
+      for (const e of evs || []) {
+        if (e.type === 'result' || e.type === 'error') gotFinal = true;
+        handleEvent(e);
+      }
+      offset += (evs || []).length;
+      if ((evs || []).some((e) => e.type === 'result' || e.type === 'error')) break;
+      if (Date.now() - started > 60000) break; // 轮询超时，交给会话刷新兜底
+      await sleep(400);
+    }
+    if (state.sessionId) clearInterval(sidPoll);
+    try {
+      const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
+      if (meta && meta.session_id) state.sessionId = meta.session_id;
+    } catch (e) {
+      /* SQL 未执行或离线：result 事件已带 session_id */
+    }
+  } catch (err) {
+    if (sidPoll) clearInterval(sidPoll);
+    const shell = txtEl.parentElement;
+    if (shell && !txtEl.textContent) shell.remove(); // 去掉空的 Claude 气泡
+    handleSendError('发送失败：' + err.message);
+  } finally {
+    state.busy = false;
+    if (gotFinal) {
+      stopCmdWatch();
+      stopApprovalPoll();
+      currentAssistantTxt = null;
+      currentCommandId = null;
+      setSendState(false);
+    } else if (currentCommandId) {
+      // 事件轮询 60 秒超时但任务仍在跑：按钮保持暂停，直到命令真正结束
+      watchCommand(currentCommandId);
+    } else {
+      setSendState(false);
+    }
+    if (state.sessionId && !refreshTimer) {
+      refreshTimer = setInterval(refreshSession, 3000);
+    }
+    if (state.sessionId) refreshSession();
+    // 回复彻底完成：用户若还在翻看历史，右下角提示（不打断阅读）
+    if (gotFinal) setTimeout(showNewMsg, 600);
+  }
+}
+
+function renderQuestionHistory(m) {
+  let data = null;
+  try { data = JSON.parse(m.content || '{}'); } catch (e) { data = null; }
+  const qs = data && Array.isArray(data.questions) ? data.questions : [];
+  const answers = (data && data.answers) || {};
+  if (!qs.length) return;
+  const answered = qs.filter((q) => answers[q && q.question] != null
+    && String(answers[q.question]).trim() !== '').length;
+  const wrap = el('div', 'qhist');
+  const head = el('div', 'qhhead');
+  head.append(el('span', 'qhdot'), el('span', null, '问题'));
+  head.append(el('span', 'qhmeta',
+    answered ? `已回答 · ${qs.length} 个问题` : `未回答 · ${qs.length} 个问题`));
+  wrap.appendChild(head);
+  for (const q of qs) {
+    if (!q || !q.question) continue;
+    if (q.header) wrap.appendChild(el('div', 'qhheader', q.header));
+    wrap.appendChild(el('div', 'qhq', q.question));
+    const raw = answers[q.question];
+    const chosen = raw == null
+      ? []
+      : String(raw).split(/[、,，]/).map((s) => s.trim()).filter(Boolean);
+    const opts = el('div', 'qhopts');
+    let matched = 0;
+    for (const o of q.options || []) {
+      const label = o.label || '';
+      const sel = chosen.includes(label);
+      if (sel) matched += 1;
+      const row = el('div', 'qho' + (sel ? ' sel' : ''));
+      row.appendChild(el('span', 'qhmark'));
+      const body = el('div', 'qhbody');
+      body.appendChild(el('div', 'qolabel', label));
+      if (o.description) body.appendChild(el('div', 'qodesc', o.description));
+      row.appendChild(body);
+      opts.appendChild(row);
+    }
+    wrap.appendChild(opts);
+    if (raw && !matched) wrap.appendChild(el('div', 'qhanswer', '你的回答：' + String(raw)));
+  }
+  if (m.sent_at) wrap.appendChild(el('div', 'ubtime', fmtTime(m.sent_at)));
+  chat.appendChild(wrap);
+}
+
+function renderOneMessage(m, img) {
+  if (m.role === '__question__') {
+    renderQuestionHistory(m);
+    tagNode(chat.lastElementChild, m);
+    return;
+  }
+  if (m.role === '__file__') {
+    renderFileCard(m);
+    tagNode(chat.lastElementChild, m);
+    return;
+  }
+  if (m.role === '__paused__') {
+    chat.appendChild(makePausedCard(m.sent_at));
+    tagNode(chat.lastElementChild, m);
+    return;
+  }
+  if (m.role === 'error') {
+    const wrap = el('div', 'errwrap');
+    wrap.appendChild(el('div', 'bubble-err', '⚠ ' + (m.content || '未知错误')));
+    if (m.sent_at) wrap.appendChild(el('div', 'ubtime', fmtTime(m.sent_at)));
+    chat.appendChild(wrap);
+    tagNode(wrap, m);
+    return;
+  }
+  if (m.role === 'user') {
+    addUserBubble(m.content || '(非文本消息)', m.sent_at, img);
+    tagNode(chat.lastElementChild, m);
+  } else {
+    // SDK 空响应/退出时的占位文本，不显示
+    if ((m.content || '').trim().replace(/\.$/, '').toLowerCase() === 'no response requested') return;
+    if (m.content) {
+      const wrap = el('div', 'msg');
+      const who = el('div', 'who');
+      who.append(el('span', 'dot'), document.createTextNode('Claude'));
+      const txt = el('div', 'txt');
+      txt.innerHTML = renderMarkdown(m.content);
+      wrap.append(who, txt);
+      if (m.sent_at) wrap.appendChild(el('div', 'msgtime', fmtTime(m.sent_at)));
+      chat.appendChild(wrap);
+      tagNode(wrap, m);
+    }
+  }
+}
+
+let renderedCount = 0;
+let lastMsgId = 0;
+let lastFingerprint = '';
+let refreshTimer = null;
+
+// ---- 滚动跟随：停在底部时自动跟新，往上翻时保持位置，结束后提示新回复 ----
+let stickBottom = true;
+let suppressScrollTrack = false;
+// 只有用户主动滚动才允许退出“跟随底部”：iOS 键盘/地址栏/布局变化也会触发 scroll 事件，
+// 不能让它误判成“用户在翻历史”，否则之后的新消息就不会自动跟随了
+let userScrolling = false;
+let userScrollTimer = null;
+function markUserScroll() {
+  userScrolling = true;
+  clearTimeout(userScrollTimer);
+  userScrollTimer = setTimeout(() => { userScrolling = false; }, 400);
+}
+['touchstart', 'touchmove', 'wheel', 'pointerdown'].forEach((type) => {
+  chat.addEventListener(type, markUserScroll, { passive: true });
+});
+
+function nearBottom(px = 90) {
+  return chat.scrollHeight - chat.scrollTop - chat.clientHeight <= px;
+}
+
+function scrollBottom(force) {
+  if (!force && !stickBottom) return;
+  stickBottom = true;
+  hideNewMsg();
+  chat.scrollTop = chat.scrollHeight;
+}
+
+// 右下角小卡片：长距离上翻显示「回到底部」，有新回复时显示「新回复」
+let hasNewReply = false;
+
+function setNewMsgLabel(text, aria) {
+  const label = $('newMsgLabel');
+  if (label) label.textContent = text;
+  $('newMsgBtn').setAttribute('aria-label', aria);
+}
+
+function hideNewMsg() {
+  $('newMsgBtn').classList.remove('show');
+  hasNewReply = false;
+}
+
+function farFromBottom() {
+  const gap = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+  return gap > Math.max(chat.clientHeight * 1.2, 520);
+}
+
+function showNewMsg() {
+  if (stickBottom) return;
+  hasNewReply = true;
+  setNewMsgLabel('新回复', '有新回复，跳到最新消息');
+  $('newMsgBtn').classList.add('show');
+}
+
+function showBackToBottom() {
+  if (stickBottom) return;
+  setNewMsgLabel(hasNewReply ? '新回复' : '回到底部',
+    hasNewReply ? '有新回复，跳到最新消息' : '回到底部');
+  $('newMsgBtn').classList.add('show');
+}
+
+function updateNewMsgPill() {
+  if (stickBottom) { hideNewMsg(); return; }
+  if (hasNewReply) { showBackToBottom(); return; }
+  if (farFromBottom()) showBackToBottom();
+  else hideNewMsg();
+}
+
+// 重绘时按“当前视口顶部的那条消息”锚定，避免上方高度变化造成页面轻微跳动
+let currentKeyMap = null;
+
+function msgKey(m) {
+  const raw = m.content || '';
+  return [m.sent_at || '', m.role || '', m.tool_name || '', raw.length, raw.slice(0, 32)].join('~');
+}
+
+function tagNode(node, m) {
+  if (!node || !m) return;
+  const k = msgKey(m);
+  node.dataset.mkey = k;
+  if (currentKeyMap) currentKeyMap.set(k, node);
+}
+
+function captureAnchor() {
+  if (stickBottom) return null;
+  const top = chat.getBoundingClientRect().top;
+  for (const node of chat.children) {
+    const r = node.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    if (r.bottom > top + 1) return { key: node.dataset.mkey || '', offset: r.top - top };
+  }
+  return null;
+}
+
+function compensateImageLoad(im, before) {
+  const top = chat.getBoundingClientRect().top;
+  const r = im.getBoundingClientRect();
+  const delta = r.height - (before || 0);
+  if (delta <= 0) return;
+  if (stickBottom) {
+    // 跟随状态下图片加载把内容撑高：继续钉在底部，别让页面停在一半
+    chat.scrollTop = chat.scrollHeight;
+    return;
+  }
+  if (r.bottom <= top) chat.scrollTop += delta;
+}
+
+chat.addEventListener('scroll', () => {
+  if (suppressScrollTrack) return;
+  if (userScrolling) {
+    stickBottom = nearBottom();
+    updateNewMsgPill();
+    clearTimeout(userScrollTimer);
+    userScrollTimer = setTimeout(() => { userScrolling = false; }, 300);
+  } else if (nearBottom(4)) {
+    stickBottom = true; // 非用户滚动恰好落到底部时恢复跟随
+    updateNewMsgPill();
+  }
+}, { passive: true });
+
+$('newMsgBtn').addEventListener('click', () => {
+  stickBottom = true;
+  hideNewMsg();
+  chat.scrollTop = chat.scrollHeight;
+});
+
+function renderMessages(msgs, opts = {}) {
+  msgs = (msgs || []).filter((m) => m.role !== '__turn_end__'); // 只用于判断回合结束的标记
+  const prevStick = stickBottom;
+  const prevTop = chat.scrollTop;
+  const anchor = opts.bottom ? null : captureAnchor();
+  // 待处理的审批/问题卡片不在云端消息里，重绘时先摘出来，重建后放回，
+  // 否则卡片会被清掉再等 2 秒轮询补回来（用户会看到闪一下）
+  const keepCards = Array.from(chat.children).filter(
+    (n) => n.classList && (n.classList.contains('approve') || n.classList.contains('qcard'))
+  );
+  const keyMap = new Map();
+  currentKeyMap = keyMap;
+  suppressScrollTrack = true;
+  chat.innerHTML = '';
+  renderedCount = 0;
+  const errs = cachedErrors(state.sessionId);
+  const paused = cachedPaused(state.sessionId);
+  if ((!msgs || !msgs.length) && !errs.length && !paused.length) {
+    chat.appendChild(el('div', 'day', '这个会话还没有可显示的消息'));
+    keepCards.forEach((n) => chat.appendChild(n));
+    finishRender(prevStick, prevTop, opts, anchor, keyMap);
+    return;
+  }
+  // 本地缓存的图片从末尾往前对齐用户消息（按发送时的文本匹配，纯图消息任意匹配）
+  const imgs = cachedImages(state.sessionId);
+  const imgMap = {};
+  let ci = imgs.length - 1;
+  for (let i = msgs.length - 1; i >= 0 && ci >= 0; i--) {
+    const m = msgs[i];
+    if (m.role !== 'user') continue;
+    const raw = imgs[ci];
+    const c = typeof raw === 'string' ? { text: '', img: raw } : raw;
+    if (!c.text || m.content === c.text || m.content === '[图片]') {
+      // 本次会话里优先显示原图（objectURL），压缩图只作为模型输入与重载后的缓存
+      imgMap[i] = (c.text && SESSION_ORIGINAL_IMGS[c.text]) ? SESSION_ORIGINAL_IMGS[c.text] : c.img;
+      ci -= 1;
+    }
+  }
+  // 本地暂存的用户消息：电脑端没来得及写入会话时补上（与服务器已有消息按文本+时间去重）
+  const sentLocals = cachedSentUser(state.sessionId);
+  const pendingLocals = sentLocals.filter((r) => {
+    const t = new Date(r.ts).getTime();
+    return !(msgs || []).some((m) => m.role === 'user'
+      && (m.content || '').trim() === (r.text || '').trim()
+      && Math.abs(new Date(m.sent_at || 0).getTime() - t) < 180000);
+  });
+  // 本地缓存的错误 / 发送失败记录按时间并入消息流
+  const fails = cachedFailed(state.sessionId);
+  const all = msgs
+    .map((m, i) => ({ m, img: imgMap[i] }))
+    .concat(pendingLocals.map((r) => ({
+      m: { role: 'user', content: r.text, sent_at: r.ts }, img: null,
+    })))
+    .concat(errs.map((e) => ({ m: { role: 'error', content: e.text, sent_at: e.ts }, img: null })))
+    .concat(fails.flatMap((f) => {
+      // 同一条消息若已由 cc_sent 本地暂存显示，就不要再重复一个用户气泡
+      const dup = sentLocals.some((r) => (r.text || '') === (f.text || '')
+        && Math.abs(new Date(r.ts).getTime() - new Date(f.ts).getTime()) < 180000);
+      return [
+        ...(dup ? [] : [{ m: { role: 'user', content: f.text || '[图片]', sent_at: f.ts }, img: null }]),
+        { m: { role: 'error', content: f.error, sent_at: f.ts }, img: null },
+      ];
+    }))
+    .concat(paused.map((p) => ({ m: { role: '__paused__', content: '', sent_at: p.ts }, img: null })))
+    .sort((a, b) => new Date(a.m.sent_at || 0) - new Date(b.m.sent_at || 0));
+  // 连续的工具调用合并成一个可折叠分组
+  turnTools = [];
+  let toolRun = [];
+  const flushTools = () => {
+    if (!toolRun.length) return;
+    const tools = toolRun.splice(0);
+    tools.forEach((c) => { chat.appendChild(c); c.style.display = 'none'; });
+    const head = el('button', 'tghead');
+    const firstKey = tools[0].dataset.mkey || '';
+    if (firstKey) {
+      head.dataset.mkey = firstKey;
+      // 组内任意一张工具卡作为锚点时，都落到折叠后的组标题上
+      tools.forEach((c) => { if (c.dataset.mkey) keyMap.set(c.dataset.mkey, head); });
+    }
+    const setLabel = (open) => { head.textContent = (open ? '▾ ' : '▸ ') + tools.length + ' 个操作'; };
+    setLabel(false);
+    head.addEventListener('click', () => {
+      const hidden = tools[0].style.display === 'none';
+      tools.forEach((c) => { c.style.display = hidden ? '' : 'none'; });
+      setLabel(hidden);
+    });
+    chat.insertBefore(head, tools[0]);
+  };
+  for (const x of all) {
+    if (x.m.tool_name && !x.m.content) {
+      const card = makeToolCard(x.m.tool_name, '');
+      tagNode(card, x.m);
+      toolRun.push(card);
+    } else {
+      flushTools();
+      renderOneMessage(x.m, x.img);
+    }
+  }
+  flushTools();
+  keepCards.forEach((n) => chat.appendChild(n));
+  renderedCount = all.length;
+  finishRender(prevStick, prevTop, opts, anchor, keyMap);
+  if (chat.querySelector('.filecard')) setTimeout(refreshFiles, 60);
+}
+
+function finishRender(prevStick, prevTop, opts, anchor, keyMap) {
+  if (opts.bottom || prevStick) {
+    stickBottom = true;
+    hideNewMsg();
+    chat.scrollTop = chat.scrollHeight;
+  } else {
+    // 用户正在翻看历史：以上方最近的一条消息为锚点，抵消工具折叠/淘汰造成的位移
+    stickBottom = false;
+    const node = anchor && anchor.key && keyMap ? keyMap.get(anchor.key) : null;
+    if (node && node.getClientRects().length) {
+      const top = chat.getBoundingClientRect().top;
+      const newOffset = node.getBoundingClientRect().top - top;
+      chat.scrollTop += newOffset - anchor.offset;
+    } else {
+      chat.scrollTop = Math.min(chat.scrollHeight, Math.max(0, prevTop));
+    }
+  }
+  currentKeyMap = null;
+  setTimeout(() => { suppressScrollTrack = false; }, 120);
+}
+
+let PENDING_CACHE_IMG = null;
+let LAST_SEND = null; // {text, img, ts}：本次发送内容，失败时连同错误一起入历史
+// 本会话内已发送原图的 objectURL（按发送文本索引）：手机端直接按原格式显示，不做 JPEG 转码
+let SESSION_ORIGINAL_IMGS = Object.create(null);
+
+function cacheError(sid, text) {
+  if (!text) return;
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_errors') || '{}');
+    const key = sid || '_global';
+    const list = all[key] || [];
+    list.push({ ts: new Date().toISOString(), text: String(text) });
+    all[key] = list.slice(-20);
+    localStorage.setItem('cc_errors', JSON.stringify(all));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedErrors(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_errors') || '{}');
+    return all[sid || '_global'] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function cacheFailed(sid, rec) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_failed') || '{}');
+    const key = sid || '_global';
+    const list = all[key] || [];
+    // RPC 失败文本可能是整页 HTML，截断后再存，避免撑爆 localStorage
+    list.push({ ...rec, error: String(rec.error || '').slice(0, 300) });
+    all[key] = list.slice(-20);
+    localStorage.setItem('cc_failed', JSON.stringify(all));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedFailed(sid) {
+  try {
+    const all = JSON.parse(localStorage.getItem('cc_failed') || '{}');
+    return all[sid || '_global'] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// 发送失败：把失败的用户消息和红色错误气泡一起记录，刷新后仍在
+function handleSendError(text) {
+  const nodes = chat.querySelectorAll('.msg');
+  const last = nodes[nodes.length - 1];
+  if (last) {
+    const t = last.querySelector('.txt');
+    if ((!t || !t.textContent.trim()) && !last.querySelector('.tool')) last.remove();
+  }
+  const info = LAST_SEND;
+  LAST_SEND = null;
+  const ts = (info && info.ts) || new Date().toISOString();
+  if (info) {
+    cacheFailed(state.sessionId, { ts, text: info.text, error: text });
+    renderOneMessage({ role: 'user', content: info.text || '[图片]', sent_at: ts }, info.img || null);
+  }
+  renderOneMessage({ role: 'error', content: text, sent_at: ts }, null);
+  scrollBottom(true);
+}
+
+function flushImageCache(sid) {
+  if (!PENDING_CACHE_IMG || !sid) return;
+  cacheImage(sid, PENDING_CACHE_IMG, LAST_SEND ? LAST_SEND.text : '');
+  PENDING_CACHE_IMG = null;
+}
+
+function cacheImage(sid, img, text) {
+  if (!sid || !img) return;
+  try {
+    let c = JSON.parse(localStorage.getItem('cc_last_imgs') || 'null');
+    if (!c || c.sid !== sid) c = { sid, list: [] };
+    c.list.push({ text: text || '', img });
+    c.list = c.list.slice(-5);
+    localStorage.setItem('cc_last_imgs', JSON.stringify(c));
+  } catch (e) { /* 忽略 */ }
+}
+
+function cachedImages(sid) {
+  try {
+    const c = JSON.parse(localStorage.getItem('cc_last_imgs') || 'null');
+    return c && c.sid === sid ? c.list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+let currentCommandId = null;
+let approvalPoll = null;
+
+let checkingApprovals = false;
+
+async function checkApprovals() {
+  if (!currentCommandId || checkingApprovals) return;
+  checkingApprovals = true;
+  try {
+    const rows = await rpc('cc_list_approvals', { p_command: currentCommandId });
+    if (!rows || !rows.length) return;
+    for (const a of rows) {
+      if (document.querySelector(`[data-approval="${a.id}"]`)) continue;
+      renderApproval(a);
+    }
+  } catch (e) {
+    /* 忽略 */
+  } finally {
+    checkingApprovals = false;
+  }
+}
+
+function renderApprovalQuestion(a) {
+  const qs = (a.tool_input && a.tool_input.questions) || [];
+  // 同一次提问的所有问题卡共享一个 approval：
+  // 单问题点选即提交；多问题各自作答，全部回答后合并成一份答案提交（JSON），不再丢后面的问题
+  const answers = {};
+  let submitting = false;
+  const closeCards = () => {
+    document.querySelectorAll(`.qcard[data-approval="${a.id}"]`).forEach((n) => n.remove());
+  };
+  const allAnswered = () => qs.every((q) => q && answers[q.question] !== undefined);
+  const submit = async () => {
+    if (submitting || !allAnswered()) return;
+    submitting = true;
+    let payload;
+    if (qs.length === 1) payload = String(answers[qs[0].question] || '');
+    else payload = JSON.stringify(answers);
+    try {
+      await rpc('cc_resolve_approval', {
+        p_approval: a.id, p_status: 'allow', p_answer: payload,
+      });
+      closeCards();
+    } catch (e) {
+      submitting = false;
+      showToast('提交回答失败，请重试');
+    }
+  };
+  const pick = (q, value, card) => {
+    if (submitting) return;
+    answers[q.question] = value;
+    card.classList.add('answered');
+    if (qs.length === 1 || allAnswered()) submit();
+  };
+  for (const q of qs) {
+    if (!q || !q.question) continue;
+    const card = el('div', 'qcard');
+    card.dataset.approval = a.id;
+    if (q.header) card.appendChild(el('div', 'qhead', q.header));
+    card.appendChild(el('div', 'qtext', q.question));
+    const opts = el('div', 'qopts');
+    const multi = !!q.multiSelect;
+    const picked = new Set();
+    let okBtn = null;
+    const updateOk = () => { if (okBtn) okBtn.disabled = picked.size === 0 || submitting; };
+    for (const opt of q.options || []) {
+      const b = el('button', 'qopt');
+      b.appendChild(el('div', 'qolabel', opt.label || ''));
+      if (opt.description) b.appendChild(el('div', 'qodesc', opt.description));
+      b.addEventListener('click', () => {
+        if (submitting) return;
+        if (multi) {
+          if (picked.has(opt.label)) picked.delete(opt.label);
+          else picked.add(opt.label);
+          b.classList.toggle('sel', picked.has(opt.label));
+          updateOk();
+          return;
+        }
+        card.querySelectorAll('.qopt').forEach((n) => n.classList.remove('sel'));
+        b.classList.add('sel');
+        pick(q, opt.label, card);
+      });
+      opts.appendChild(b);
+    }
+    const cancel = el('button', 'qopt qcancel', '取消（不回答）');
+    cancel.addEventListener('click', async () => {
+      if (submitting) return;
+      submitting = true;
+      try {
+        await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'deny' });
+        closeCards();
+      } catch (e) {
+        submitting = false;
+        showToast('取消失败，请重试');
+      }
+    });
+    opts.appendChild(cancel);
+    card.appendChild(opts);
+    if (multi) {
+      okBtn = el('button', 'qok', '确认选择');
+      okBtn.disabled = true;
+      okBtn.addEventListener('click', () => {
+        if (!picked.size || submitting) return;
+        pick(q, Array.from(picked).join('、'), card);
+      });
+      card.appendChild(okBtn);
+    }
+    chat.appendChild(card);
+  }
+  scrollBottom(true);
+}
+
+function renderApproval(a) {
+  if (idleActive) exitIdle({ welcome: false }); // 审批是安全关键，立即退出陪伴模式
+  if ((a.tool_name === 'AskUserQuestion' || a.tool_name === 'Question') && a.tool_input) {
+    renderApprovalQuestion(a);
+    return;
+  }
+  const card = el('div', 'approve');
+  card.dataset.approval = a.id;
+  card.appendChild(el('div', 'ah', '⚠ 需要授权'));
+  const detail = a.tool_input ? JSON.stringify(a.tool_input).slice(0, 200) : '';
+  card.appendChild(el('div', 'ab', `${a.tool_name}  ${detail}`));
+  const row = el('div', 'arow');
+  const allow = el('button', 'btn-p', '允许');
+  const deny = el('button', 'btn-s', '拒绝');
+  allow.addEventListener('click', async () => {
+    try {
+      await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'allow' });
+    } catch (e) {
+      /* 忽略 */
+    }
+    card.remove();
+  });
+  deny.addEventListener('click', async () => {
+    try {
+      await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'deny' });
+    } catch (e) {
+      /* 忽略 */
+    }
+    card.remove();
+  });
+  row.append(allow, deny);
+  card.appendChild(row);
+  chat.appendChild(card);
+  scrollBottom(true);
+}
+
+let refreshing = false;
+// 会话代号：异步请求返回时若已切换会话，丢弃旧结果，避免把 A 的消息画进 B
+let sessionEpoch = 0;
+
+async function refreshSession() {
+  if (refreshing) return; // 防止并发刷新叠加渲染，卡住主线程
+  refreshing = true;
+  const dbg = $('dbg');
+  const sidAtStart = state.sessionId;
+  try {
+    if (!sidAtStart) {
+      if (dbg) dbg.textContent = '刷新: 无 sessionId';
+      return;
+    }
+    const msgs = await rpc('cc_list_messages', { p_session: sidAtStart });
+    if (state.sessionId !== sidAtStart) return; // 请求期间切换了会话，丢弃旧结果
+    const newestId = msgs && msgs.length ? msgs[msgs.length - 1].id : 0;
+    const lastMsg = msgs && msgs.length ? msgs[msgs.length - 1] : null;
+    // 消息 id 每次整表重同步都会变，用最后一条的特征判断是否真的有新内容
+    const fingerprint = lastMsg
+      ? [msgs.length, lastMsg.sent_at || '', lastMsg.role || '', (lastMsg.content || '').length, lastMsg.tool_name || ''].join('|')
+      : '0';
+    const turnEnded = !!(lastMsg && lastMsg.role === '__turn_end__');
+    if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${sidAtStart.slice(0, 8)}`;
+    if (!msgs || !msgs.length) return;
+    if (newestId !== lastMsgId) {
+      // 有新消息刷新 = 页面不是完全静置：重置计时；若已在陪伴模式则静默退出
+      lastActivity = Date.now();
+      if (idleActive) exitIdle({ welcome: false });
+      renderMessages(msgs);
+      lastMsgId = newestId;
+      if (stickBottom) hideNewMsg();
+      // 只在整轮彻底结束（daemon 写入 __turn_end__）后提示，工具执行中不弹
+      else if (!state.busy && turnEnded && fingerprint !== lastFingerprint) showNewMsg();
+    }
+    lastFingerprint = fingerprint;
+  } catch (e) {
+    if (dbg) dbg.textContent = '刷新失败: ' + String(e.message || e).slice(0, 80);
+  } finally {
+    refreshing = false;
+  }
+}
+
+function clearSessionOriginalImgs() {
+  for (const k in SESSION_ORIGINAL_IMGS) {
+    try { URL.revokeObjectURL(SESSION_ORIGINAL_IMGS[k]); } catch (_) {}
+  }
+  SESSION_ORIGINAL_IMGS = Object.create(null);
+}
+
+async function openSession(s) {
+  const epoch = ++sessionEpoch;
+  clearSessionOriginalImgs();
+  state.sessionId = s.id;
+  try {
+    localStorage.setItem('cc_last_session', JSON.stringify({ id: s.id, title: s.title, mtime: s.mtime }));
+  } catch (e) { /* 忽略 */ }
+  $('projName').textContent = s.title || 'Claude Code';
+  $('projPath').textContent = s.id.slice(0, 8) + ' · ' + new Date(s.mtime).toLocaleDateString('zh-CN') + ' · v' + APP_VERSION;
+  closeDrawer();
+  stickBottom = true;
+  hideNewMsg();
+  FILE_META.clear();
+  closeFileViewer();
+  chat.innerHTML = '';
+  chat.appendChild(el('div', 'day', s.title || s.id.slice(0, 8)));
+  try {
+    const msgs = await rpc('cc_list_messages', { p_session: s.id });
+    if (epoch !== sessionEpoch) return; // 已切换到别的会话
+    renderMessages(msgs, { bottom: true });
+    lastMsgId = msgs && msgs.length ? msgs[msgs.length - 1].id : 0;
+  } catch (err) {
+    if (epoch !== sessionEpoch) return;
+    addCost('读取历史失败：' + err.message);
+  }
+  if (epoch !== sessionEpoch) return;
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(refreshSession, 3000);
+}
+
+function rememberCurrentSession() {
+  if (!state.sessionId) return;
+  try {
+    localStorage.setItem('cc_last_session', JSON.stringify({
+      id: state.sessionId,
+      title: $('projName').textContent || '',
+      mtime: Date.now(),
+    }));
+  } catch (e) { /* 忽略 */ }
+}
+
+async function restoreLastSession() {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem('cc_last_session') || 'null'); } catch (e) { /* 忽略 */ }
+  if (!last || !last.id) return;
+  await openSession({
+    id: last.id,
+    title: last.title || '',
+    mtime: last.mtime || Date.now(),
+  });
+}
+
+const ICON_ARCHIVE = '<svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="4.5" rx="1.2"/><path d="M5.5 8.5V19h13V8.5"/><path d="M12 11.5v4.6"/><path d="M9.7 13.9 12 16.2l2.3-2.3"/></svg>';
+const ICON_RESTORE = '<svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="4.5" rx="1.2"/><path d="M5.5 8.5V19h13V8.5"/><path d="M12 16.4v-4.6"/><path d="M9.7 14.1 12 11.8l2.3 2.3"/></svg>';
+
+function drawerNote(text) {
+  const old = document.querySelector('.dnote');
+  if (old) old.remove();
+  const n = el('div', 'dnote', text);
+  $('dList').prepend(n);
+  setTimeout(() => n.remove(), 3200);
+}
+
+async function toggleArchive(s) {
+  const want = !s.archived;
+  s.archived = want;
+  try {
+    await rpc('cc_archive_session', { p_session: s.id, p_archived: want });
+    // daemon 每 3 秒落一次电脑端状态；多刷新几次让分区稳定
+    loadSessions();
+    [1200, 3500, 7000].forEach((ms) => setTimeout(loadSessions, ms));
+  } catch (err) {
+    s.archived = !want;
+    loadSessions();
+    setTimeout(() => drawerNote('归档失败：请先在 CloudBase 执行归档管理 SQL'), 500);
+  }
+}
+
+function sessionBtn(s) {
+  const btn = el('button', 'sess' + (s.id === state.sessionId ? ' active' : ''));
+  const dot = el('span', 'sdot' + (s.id === state.sessionId ? ' live' : ''));
+  const body = el('div');
+  body.append(el('div', 'stitle', s.title || '(无标题)'));
+  const t = new Date(s.mtime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  body.append(el('div', 'smeta', `${t} · ${(s.size / 1024).toFixed(0)}KB`));
+  const acts = el('span', 'sacts');
+  const edit = el('span', 'sedit', '✎');
+  edit.title = '重命名';
+  edit.addEventListener('click', (e) => { e.stopPropagation(); openRename(s); });
+  const arc = el('span', 'sarc');
+  arc.innerHTML = s.archived ? ICON_RESTORE : ICON_ARCHIVE;
+  arc.title = s.archived ? '恢复到会话列表' : '归档';
+  arc.setAttribute('role', 'button');
+  arc.setAttribute('aria-label', arc.title);
+  arc.addEventListener('click', (e) => { e.stopPropagation(); toggleArchive(s); });
+  acts.append(edit, arc);
+  btn.append(dot, body, acts);
+  btn.addEventListener('click', () => openSession(s));
+  return btn;
+}
+
+async function loadSessions() {
+  try {
+    const rows = await rpc('cc_list_sessions');
+    const list = $('dList');
+    list.innerHTML = '';
+    $('dCount').textContent = (rows || []).length + ' 个会话';
+    if (!rows || !rows.length) {
+      list.appendChild(el('div', 'dgroup', '暂无会话（电脑端会定期同步）'));
+      return;
+    }
+    const active = rows.filter((s) => !s.archived);
+    const archived = rows.filter((s) => s.archived);
+    const groups = {};
+    for (const s of active) {
+      const d = new Date(s.mtime);
+      const key = d.toDateString() === new Date().toDateString()
+        ? '今天' : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+      (groups[key] ||= []).push(s);
+    }
+    for (const [k, arr] of Object.entries(groups)) {
+      list.appendChild(el('div', 'dgroup', k));
+      for (const s of arr) list.appendChild(sessionBtn(s));
+    }
+    if (archived.length) {
+      const head = el('div', 'dgroup archhead');
+      head.append(el('span', 'arrow', '▾'), document.createTextNode(`已归档 · ${archived.length}`));
+      const box = el('div', 'archlist');
+      for (const s of archived) box.appendChild(sessionBtn(s));
+      if (localStorage.getItem('cc_arch_closed') === '1') {
+        head.classList.add('closed');
+        box.classList.add('closed');
+      }
+      head.addEventListener('click', () => {
+        head.classList.toggle('closed');
+        box.classList.toggle('closed');
+        localStorage.setItem('cc_arch_closed', head.classList.contains('closed') ? '1' : '0');
+      });
+      list.append(head, box);
+    }
+  } catch (err) {
+    $('dList').textContent = '加载失败：' + err.message;
+  }
+}
+
+let RENAME_TARGET = null;
+
+function openRename(s) {
+  RENAME_TARGET = s;
+  $('renameInput').value = s.title && s.title !== '(无标题)' ? s.title : '';
+  $('renameModal').classList.remove('hidden');
+  setTimeout(() => $('renameInput').focus(), 60);
+}
+
+async function doRename() {
+  const s = RENAME_TARGET;
+  if (!s) return;
+  const title = $('renameInput').value.trim();
+  try {
+    await rpc('cc_rename_session', { p_session: s.id, p_title: title });
+    $('renameModal').classList.add('hidden');
+    RENAME_TARGET = null;
+    if (title && state.sessionId === s.id) $('projName').textContent = title;
+    loadSessions();
+  } catch (err) {
+    $('renameInput').value = '';
+    $('renameInput').placeholder = '重命名失败：云端可能还没执行归档/重命名 SQL';
+  }
+}
+
+async function loadHeartbeat() {
+  try {
+    const rows = await rpc('cc_get_heartbeat');
+    const hb = rows && rows[0];
+    const dot = $('hbDot');
+    if (!hb) { $('hbText').textContent = '电脑未上报心跳'; dot.classList.add('off'); return; }
+    const age = (Date.now() - new Date(hb.last_seen).getTime()) / 1000;
+    const online = age < 90;
+    dot.classList.toggle('off', !online);
+    $('hbText').textContent = online
+      ? `电脑在线 · ${age < 60 ? Math.round(age) + ' 秒前' : Math.round(age / 60) + ' 分钟前'}`
+      : '电脑离线 · 指令会排队';
+  } catch (err) {
+    $('hbText').textContent = '心跳查询失败';
+  }
+}
+
+function openDrawer() {
+  $('drawer').classList.add('open');
+  $('scrim').style.display = 'block';
+  loadSessions();
+  loadHeartbeat();
+}
+function closeDrawer() {
+  $('drawer').classList.remove('open');
+  $('scrim').style.display = 'none';
+}
+
+// 左边缘右滑打开会话目录（与汉堡按钮并存）
+function edgeSwipeBlocked() {
+  if (!$('pinModal').classList.contains('hidden')) return true;
+  if ($('drawer').classList.contains('open')) return true;
+  if (!$('logModal').classList.contains('hidden')) return true;
+  if (!$('renameModal').classList.contains('hidden')) return true;
+  if ($('setPanel').classList.contains('open')) return true;
+  if (fileViewer && fileViewer.v.classList.contains('show')) return true;
+  const iv = document.getElementById('imgViewer');
+  if (iv && iv.classList.contains('show')) return true;
+  return false;
+}
+let edgeSwipe = null;
+document.addEventListener('touchstart', (e) => {
+  edgeSwipe = null;
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (!t || t.clientX > 26) return;
+  // 避开横向滚动区域/预览/输入区，避免和它们的手势冲突
+  if (e.target && e.target.closest && e.target.closest('.composer, pre, .csvwrap, .fvbody')) return;
+  if (edgeSwipeBlocked()) return;
+  edgeSwipe = {x0: t.clientX, y0: t.clientY, active: true};
+}, {passive: true});
+document.addEventListener('touchmove', (e) => {
+  if (!edgeSwipe || !edgeSwipe.active) return;
+  const t = e.touches[0];
+  if (!t) return;
+  const dx = t.clientX - edgeSwipe.x0;
+  const dy = t.clientY - edgeSwipe.y0;
+  if (dy > 55 || dy < -55 || dx < -12) edgeSwipe.active = false;
+}, {passive: true});
+document.addEventListener('touchend', (e) => {
+  if (!edgeSwipe || !edgeSwipe.active) { edgeSwipe = null; return; }
+  const t = e.changedTouches[0];
+  const dx = t ? t.clientX - edgeSwipe.x0 : 0;
+  const dy = t ? Math.abs(t.clientY - edgeSwipe.y0) : 0;
+  const ok = dx >= 56 && dx > dy * 1.5;
+  edgeSwipe = null;
+  if (ok) openDrawer();
+}, {passive: true});
+document.addEventListener('touchcancel', () => { edgeSwipe = null; }, {passive: true});
+function newSession() {
+  sessionEpoch += 1;
+  clearSessionOriginalImgs();
+  state.sessionId = null;
+  try { localStorage.removeItem('cc_last_session'); } catch (e) { /* 忽略 */ }
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+  lastMsgId = 0;
+  lastFingerprint = '';
+  renderedCount = 0;
+  stickBottom = true;
+  hideNewMsg();
+  FILE_META.clear();
+  closeFileViewer();
+  $('projName').textContent = 'Claude Code';
+  $('projPath').textContent = 'v' + APP_VERSION;
+  chat.innerHTML = '';
+  chat.appendChild(el('div', 'day', '新会话 · 说点什么'));
+  closeDrawer();
+  $('input').focus();
+}
+
+async function tryPin(pin) {
+  PIN = pin;
+  try {
+    await rpc('cc_list_sessions');
+    localStorage.setItem('cc_pin', pin);
+    $('pinModal').classList.add('hidden');
+    $('pinErr').textContent = '';
+    pullSettings();
+    if (!settingsSyncTimer) {
+      settingsSyncTimer = setInterval(() => { if (!document.hidden) pullSettings(); }, 15000);
+    }
+    return true;
+  } catch (err) {
+    $('pinErr').textContent = 'PIN 不正确，或 SQL 尚未执行';
+    return false;
+  }
+}
+
+$('renameOk').addEventListener('click', doRename);
+$('renameCancel').addEventListener('click', () => {
+  $('renameModal').classList.add('hidden');
+  RENAME_TARGET = null;
+});
+$('renameModal').addEventListener('click', (e) => {
+  if (e.target === $('renameModal')) {
+    $('renameModal').classList.add('hidden');
+    RENAME_TARGET = null;
+  }
+});
+$('renameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doRename(); });
+
+$('pinBtn').addEventListener('click', () => {
+  const v = $('pinInput').value.trim();
+  if (v) tryPin(v);
+});
+$('pinInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('pinBtn').click();
+});
+$('menuBtn').addEventListener('click', openDrawer);
+$('scrim').addEventListener('click', closeDrawer);
+$('newBtn').addEventListener('click', newSession);
+$('dNew').addEventListener('click', newSession);
+$('sendBtn').addEventListener('click', () => {
+  if (state.busy || cmdRunning) { cancelCurrentTask(); return; }
+  send();
+});
+
+// ---- 附件上传：图片压缩后随指令发送；文档（PDF/Word/Excel/文本）原样上传 ----
+let PENDING_IMAGES = [];
+let PENDING_DOCS = [];
+// 原图与压缩图按索引对齐：压缩图用于模型视觉，原图用于质量、元数据与手机端显示
+// 每一项：{file, name, mime, size, url(objectURL), send(是否随指令上传原图)}
+let PENDING_ORIGINALS = [];
+// 后台压缩任务链与进行中计数：托盘先用原图占位，压缩完成后原位替换成 JPEG 数据
+let PENDING_COMPRESS = Promise.resolve();
+let PENDING_COMPRESSING = 0;
+const MAX_ORIGINAL_EACH = 20 * 1024 * 1024;
+const MAX_ORIGINAL_TOTAL = 40 * 1024 * 1024;
+
+function originalMime(name) {
+  const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+  return {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+    heic: 'image/heic', heif: 'image/heif', webp: 'image/webp',
+  }[ext] || 'application/octet-stream';
+}
+
+function readAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('文件读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1280;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.75));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片读取失败'));
+    };
+    img.src = url;
+  });
+}
+
+const MAX_IMAGES = 10;
+
+function renderPendingImages() {
+  const box = $('imgList');
+  box.innerHTML = '';
+  PENDING_IMAGES.forEach((src, idx) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'thumbwrap';
+    const im = document.createElement('img');
+    const orig = PENDING_ORIGINALS[idx];
+    const show = (orig && orig.url) ? orig.url : src;
+    im.src = show;
+    im.addEventListener('click', (e) => { e.stopPropagation(); openImageViewer(show); });
+    const x = document.createElement('button');
+    x.className = 'thumbx';
+    x.textContent = '×';
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const gone = PENDING_ORIGINALS[idx];
+      if (gone && gone.url) { try { URL.revokeObjectURL(gone.url); } catch (_) {} }
+      PENDING_IMAGES.splice(idx, 1);
+      PENDING_ORIGINALS.splice(idx, 1);
+      renderPendingImages();
+    });
+    wrap.append(im, x);
+    box.appendChild(wrap);
+  });
+  PENDING_DOCS.forEach((doc, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'filechip';
+    const name = document.createElement('span');
+    name.className = 'fname';
+    name.textContent = '📄 ' + doc.name;
+    const x = document.createElement('button');
+    x.className = 'fx';
+    x.textContent = '×';
+    x.setAttribute('aria-label', '移除文件');
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      PENDING_DOCS.splice(idx, 1);
+      renderPendingImages();
+    });
+    chip.append(name, x);
+    box.appendChild(chip);
+  });
+  $('imgPreview').style.display = (PENDING_IMAGES.length || PENDING_DOCS.length) ? 'flex' : 'none';
+}
+
+const MAX_DOCS = 5;
+const MAX_DOC_TOTAL = 30 * 1024 * 1024;
+const MAX_DOC_EACH = 20 * 1024 * 1024;
+
+$('attachBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+  const imgs = files.filter((f) => (f.type || '').startsWith('image/'));
+  const docs = files.filter((f) => !(f.type || '').startsWith('image/'));
+  try {
+    for (const file of imgs) {
+      if (PENDING_IMAGES.length >= MAX_IMAGES) {
+        addCost(`最多同时上传 ${MAX_IMAGES} 张图片`);
+        break;
+      }
+      // 先用原图 objectURL 占位：托盘立即按原格式显示，JPEG 压缩在后台完成后原位替换
+      let original = null;
+      try {
+        const name = file.name || ('原图-' + Date.now() + '.jpg');
+        const mime = file.type || originalMime(name);
+        const size = file.size || 0;
+        const url = URL.createObjectURL(file);
+        original = { file, name, mime, size, url, send: size > 0 };
+        if (size > MAX_ORIGINAL_EACH) {
+          original.send = false;
+          addCost('原图「' + name + '」超过 20MB，本次仅发送压缩图');
+        }
+      } catch (err) {
+        original = null;
+      }
+      PENDING_IMAGES.push(original ? original.url : '');
+      PENDING_ORIGINALS.push(original);
+      renderPendingImages();
+      PENDING_COMPRESSING += 1;
+      PENDING_COMPRESS = PENDING_COMPRESS.then(async () => {
+        try {
+          const compressed = await compressImage(file);
+          const idx = PENDING_ORIGINALS.indexOf(original);
+          if (idx >= 0) PENDING_IMAGES[idx] = compressed;
+        } catch (err) {
+          const idx = original
+            ? PENDING_ORIGINALS.indexOf(original)
+            : PENDING_IMAGES.findIndex((s) => !s || !String(s).startsWith('data:'));
+          if (idx >= 0) {
+            const gone = PENDING_ORIGINALS[idx];
+            if (gone && gone.url) { try { URL.revokeObjectURL(gone.url); } catch (_) {} }
+            PENDING_IMAGES.splice(idx, 1);
+            PENDING_ORIGINALS.splice(idx, 1);
+          }
+          addCost('图片读取失败：' + (err && err.message ? err.message : err));
+        } finally {
+          PENDING_COMPRESSING -= 1;
+          renderPendingImages();
+        }
+      });
+    }
+    let total = PENDING_DOCS.reduce((s, d) => s + (d.size || 0), 0);
+    for (const file of docs) {
+      if (PENDING_DOCS.length >= MAX_DOCS) {
+        addCost(`最多同时上传 ${MAX_DOCS} 个文档`);
+        break;
+      }
+      if (file.size > MAX_DOC_EACH) {
+        addCost('单个文件超过 20MB（' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传');
+        continue;
+      }
+      if (total + file.size > MAX_DOC_TOTAL) {
+        addCost('多个文件总大小不能超过 30MB');
+        break;
+      }
+      const dataUrl = await readAsDataURL(file);
+      PENDING_DOCS.push({
+        data: dataUrl,
+        name: file.name || 'document',
+        mime: file.type || 'application/octet-stream',
+        size: file.size,
+      });
+      total += file.size;
+    }
+    renderPendingImages();
+  } catch (err) {
+    addCost('文件读取失败：' + err.message);
+  }
+  // iOS 从相册/文件选择器返回后，底部触摸命中区可能停留在旧布局：
+  // 让文件输入失焦并强制底部重排一次，刷新 hit-test 区域
+  try { e.target.blur(); } catch (_) {}
+  const foot = document.querySelector('footer');
+  if (foot) {
+    const prev = foot.style.display;
+    foot.style.display = 'none';
+    void foot.offsetHeight;
+    foot.style.display = prev;
+  }
+});
+// 兜底：iOS 偶发首次点击不聚焦输入框，touchend 时手动聚焦
+$('input').addEventListener('touchend', () => {
+  if (document.activeElement !== $('input')) {
+    try { $('input').focus({ preventScroll: true }); } catch (_) { $('input').focus(); }
+  }
+}, { passive: true });
+document.querySelector('.composer').addEventListener('click', (e) => {
+  // 只处理“点到底部空白处”本身：按钮、图片、输入框、隐藏文件输入的合成 click 都不处理
+  if (e.target !== e.currentTarget && e.target.tagName !== 'FOOTER') return;
+  try { $('input').focus({ preventScroll: true }); } catch (_) { $('input').focus(); }
+});
+$('imgClear').addEventListener('click', () => {
+  for (const o of PENDING_ORIGINALS) {
+    if (o && o.url) { try { URL.revokeObjectURL(o.url); } catch (_) {} }
+  }
+  PENDING_IMAGES = [];
+  PENDING_DOCS = [];
+  PENDING_ORIGINALS = [];
+  renderPendingImages();
+});
+function autoGrow() {
+  const t = $('input');
+  if (!t) return;
+  t.style.height = 'auto';
+  t.style.height = Math.min(t.scrollHeight, 250) + 'px';
+}
+$('input').addEventListener('input', autoGrow);
+$('input').addEventListener('input', () => { lastActivity = Date.now(); });
+$('input').addEventListener('blur', () => { lastActivity = Date.now(); }); // 退出输入框后重新计时
+$('input').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  if (e.isComposing) return; // 中文输入法组词中，不发送
+  e.preventDefault();
+  // 运行中按 Enter 不发送也不暂停（暂停只走按钮，避免误触）
+  if (state.busy || cmdRunning) return;
+  send();
+});
+
+// ---- 版本与更新日志 ----
+const APP_VERSION = '0.14.2';
+const CHANGELOG = [
+  {
+    v: '0.14.2', date: '2026-12-01',
+    items: [
+      '界面可读性：加深次要文字对比度；隐藏刷新统计调试条，不再占用屏幕或暴露会话编号',
+      '小屏与横屏适配：窄屏收紧标题与设置条，横屏压缩头部把高度还给聊天区',
+      '归档、编辑、删除等小按钮扩大可点击热区，减少误触；弹窗与聊天区补充无障碍语义',
+    ],
+  },
+  {
+    v: '0.14.1', date: '2026-12-01',
+    items: [
+      '审批轮询只在命令执行期间进行：结束后立即停止，不再持续请求或把旧审批带到别的会话',
+      '运行中按 Enter 不会并发发送；暂停只通过按钮触发，避免误触',
+      '快速切换会话时校验会话代号，旧请求晚返回也不会画进当前会话',
+      '流式回复在工具卡插入后仍能继续更新；多问题提问逐题作答后合并提交，不再丢题',
+      '修复原图 objectURL 泄漏与失败记录重复/超长问题；新版本自动刷新不再打断执行中的任务',
+    ],
+  },
+  {
+    v: '0.14.0', date: '2026-12-01',
+    items: [
+      '安全加固：所有 Markdown 渲染先经 DOMPurify 消毒并增加 CSP，恶意消息或文件无法执行脚本',
+      'daemon 默认只监听 127.0.0.1；遗留 /api/chat 默认关闭；健康检查不再暴露工作区路径',
+      '审批缺少命令编号时改为拒绝（fail-closed）；审批超时/异常会清理云端待处理记录',
+      'daemon 启动即清理残留原图；每小时回收卡死命令、清理过期数据（需先执行 cloudbase-hardening.sql）',
+      '云端表启用 RLS 并收回匿名直读，函数权限收敛为手机端必要的 15 个 RPC',
+    ],
+  },
+  {
+    v: '0.13.7', date: '2026-12-01',
+    items: [
+      '修复暂停后用户消息消失：发送时在本地暂存消息文本，电脑端来不及写入会话时重绘后仍会显示',
+      '暂停卡片按暂停时间与对话交错排序，不再全部堆在会话末尾；本地暂存消息与服务器已有消息自动去重',
+    ],
+  },
+  {
+    v: '0.13.6', date: '2026-12-01',
+    items: [
+      '过滤暂停后 SDK 退出时产生的「No response requested.」占位消息（daemon 同步与手机端渲染双重过滤）',
+    ],
+  },
+  {
+    v: '0.13.5', date: '2026-11-30',
+    items: [
+      '暂停键改为与发送键一致的橘黄圆形风格（白色双竖条图标），不再使用深灰底与表情符号',
+      '「对话已暂停」卡片的小图标同步改为橘黄圆形，整体色调统一',
+    ],
+  },
+  {
+    v: '0.13.4', date: '2026-11-30',
+    items: [
+      '暂停成功后，对话里会出现「对话已暂停」卡片，明确标出是哪条对话被停止，避免一直等待回答',
+      '暂停卡片会保存在本地：切换会话、重开 App 后仍能看到（每个会话保留最近 20 条）',
+    ],
+  },
+  {
+    v: '0.13.3', date: '2026-11-30',
+    items: [
+      '发送键在执行期间变为暂停键（同一位置）：点击可停止当前任务，任务结束后自动恢复为发送键',
+      '暂停会终止电脑端的 SDK 进程，无法从中断处续跑，可重新发送；暂停/失败提示以浮动提示显示',
+      '需要先在 CloudBase 执行 docs/cloudbase-cancel.sql（取消标志与两个 RPC）',
+    ],
+  },
+  {
+    v: '0.13.2', date: '2026-11-30',
+    items: [
+      '手机端不再为上传照片生成原图文件卡：照片只显示在对话气泡里，不再出现「转换中…」卡片',
+      '原图仍会移除 GPS、保留 EXIF，并在电脑端留一份稳定副本供模型读取；手机端只在当前会话内按原格式显示',
+      '历史消息里的原图文件卡会在下次同步后自动消失',
+    ],
+  },
+  {
+    v: '0.13.1', date: '2026-11-30',
+    items: [
+      '修复手机端用户气泡里出现内部原图提示块（含文件编号）的问题：电脑端同步时不再把这行内部说明当作聊天内容',
+      '修复发送图片/文档后附件托盘偶发未清空的竞态：已有会话发送后立即写入图片缓存，不必等拿回会话 ID',
+      '手机端聊天与附件托盘直接按原格式显示照片（HEIC/JPEG 不再先转 JPEG）：选图后立即出现，JPEG 压缩只在后台生成、仅用于模型视觉输入',
+      '原图文件卡在上传处理期间显示「转换中…」，完成后自动变为可打开/分享',
+    ],
+  },
+  {
+    v: '0.13.0', date: '2026-11-30',
+    items: [
+      '手机照片原图通道：保留原始质量与相机 EXIF（焦段/光圈/快门/ISO/时间等）；压缩图仍用于快速预览，模型视觉看压缩图',
+      '原图全链路移除 GPS：worker 去 GPS 后才入库/上传，处理完立即清空云端指令中的原图；daemon 定期兜底清理',
+      '原图作为文件卡展示：手机可查看/分享，电脑端有稳定副本；HEIC 在电脑端支持缩略图、EXIF 与无损去 GPS',
+    ],
+  },
+  {
+    v: '0.12.12', date: '2026-11-30',
+    items: [
+      '长距离上翻历史时，右下角出现「回到底部」卡片；有新回复时同一卡片切换为「新回复」，点击回到底部',
+    ],
+  },
+  {
+    v: '0.12.11', date: '2026-11-30',
+    items: [
+      '新增左边缘右滑打开会话目录（26px 边缘触发，避开预览、弹窗与横向滚动区域）',
+    ],
+  },
+  {
+    v: '0.12.10', date: '2026-11-30',
+    items: [
+      '更新日志按大版本分组：当前大版本展开显示每个小版本，历史大版本折叠显示版本范围，点击展开',
+    ],
+  },
+  {
+    v: '0.12.9', date: '2026-11-30',
+    items: [
+      '修复点击 + 上传按钮时误触输入框弹键盘：聚焦兜底只响应底部空白处的点击',
+      '补充本地回归：+ 按钮不聚焦、输入框可聚焦、上传图片后输入框仍可聚焦',
+    ],
+  },
+  {
+    v: '0.12.8', date: '2026-11-30',
+    items: [
+      '修复手机抽屉/欢迎行的版本号写死为 v0.12.0：改为跟随 APP_VERSION',
+      '修复上传图片后输入框点不动：附件托盘改为悬浮层（不再改变底部布局），选择文件后强制重排，并加 touchend 聚焦兜底',
+    ],
+  },
+  {
+    v: '0.12.7', date: '2026-11-30',
+    items: [
+      'iOS 旋转回竖屏后整页触摸可能失效：切回竖屏时自动关闭图片/文件预览，避免被困住',
+      '自动关闭时恢复打开预览前的聊天阅读位置',
+    ],
+  },
+  {
+    v: '0.12.6', date: '2026-11-30',
+    items: [
+      '修复 iOS 旋转后预览层整层点不动：点击“点透”到预览层外时自动关闭预览',
+      '移除预览层的强制合成 transform，减少 iOS 旋转后的图层异常',
+    ],
+  },
+  {
+    v: '0.12.5', date: '2026-11-30',
+    items: [
+      '预览页新增右下角悬浮「关闭」按钮，不依赖顶部状态栏区域，保证随时能退出',
+      '预览页顶部安全区固定为启动时的值，旋转不再改变头部高度，避免触摸区错位',
+      '旋转/尺寸变化后强制预览层重新布局，重建触摸命中区域',
+      '修复从历史打开图片退出后聊天跳回最新消息：退出时恢复原来的阅读位置',
+    ],
+  },
+  {
+    v: '0.12.4', date: '2026-11-30',
+    items: [
+      '修复竖屏下文件预览返回按钮点不动：预览层改为 absolute 与聊天共用坐标系',
+      '预览页顶部安全区按机型兜底，iOS 旋转后 env() 滞后也不会让按钮落进状态栏触摸死区',
+    ],
+  },
+  {
+    v: '0.12.3', date: '2026-11-30',
+    items: [
+      '修复：文件/图片预览在横屏再竖屏后，左上角返回按钮点不动（iOS 固定层触摸坐标未刷新）',
+      '预览层的返回/分享按钮同时兼容 click 与 touchend，旋转后更可靠',
+    ],
+  },
+  {
+    v: '0.12.2', date: '2026-11-30',
+    items: [
+      '会话历史里保留问题卡片：通过 AskUserQuestion 问过的问题显示当时的选项与已选答案',
+      '只保留意向/方案类提问（工具授权不进入历史）；未回答的问题标为「未回答」',
+      '手机上回答多问题时，回答后其余问题卡一并收起，避免残留',
+    ],
+  },
+  {
+    v: '0.12.1', date: '2026-11-30',
+    items: [
+      '修复：停在底部时新消息偶尔不自动跟随（键盘/地址栏/布局变化误触发退出跟随）',
+      '跟随状态下图片异步加载后继续保持钉在底部',
+    ],
+  },
+  {
+    v: '0.12.0', date: '2026-11-30',
+    items: [
+      '手机上传的文档在电脑对话里保留稳定副本与路径/打开链接（不再只有页图）',
+      '电脑端附加的图片、PDF、文本同步到手机，显示为可点击的文件卡片',
+      '电脑端 @ 提及的本地文件会同步；不支持预览的类型以文件名文字显示',
+      '手机自己上传的图片不会重复同步成卡片',
+    ],
+  },
+  {
+    v: '0.11.2', date: '2026-11-30',
+    items: [
+      '上传上限提高：单个文件 20MB、多文件总计 30MB（实测网关请求体支持 64MB，按 base64 膨胀留余量）',
+    ],
+  },
+  {
+    v: '0.11.1', date: '2026-11-30',
+    items: [
+      '支持同时上传多个文档（最多 5 个、总计 ≤8MB），每个文件可单独移除',
+      '修正附件预览区排版',
+      '文件转换提速：批量签名 + 并行上传 + 预览任务并行处理',
+    ],
+  },
+  {
+    v: '0.11.0', date: '2026-11-30',
+    items: [
+      '对话内文件卡片：上传的 PDF/Word/Excel/PPT/txt/md/csv 可点开逐页查看',
+      '助手生成的交付文件自动附到对话，可查看并保存/分享原文件',
+      '文件预览与原文件云端保留 30 天',
+    ],
+  },
+  {
+    v: '0.10.5', date: '2026-11-30',
+    items: [
+      '修复提问选项卡片第一次出现后闪一下消失的问题：只保留审批通道的卡片，重绘时保留未处理卡片',
+    ],
+  },
+  {
+    v: '0.10.4', date: '2026-11-30',
+    items: [
+      '往上翻看历史时，刷新重绘会以当前消息为锚点，工具折叠/旧消息淘汰不再造成页面轻微跳动',
+      '图片异步加载时补偿高度变化，避免阅读位置漂移',
+    ],
+  },
+  {
+    v: '0.10.3', date: '2026-11-30',
+    items: ['顶部会话标题按可用宽度完整显示，超长标题仍自动省略，不挤压两侧按钮'],
+  },
+  {
+    v: '0.10.2', date: '2026-11-30',
+    items: [
+      '「新回复」提示改为整轮回复彻底结束后才出现，bash/edit 等工具执行过程中不再弹出',
+      '电脑端发起的回复同样按整轮结束判断（daemon 写入回合结束标记）',
+    ],
+  },
+  {
+    v: '0.10.1', date: '2026-11-30',
+    items: [
+      '往上翻看历史时，新回复不再强制跳到底部，保持当前阅读位置',
+      '回复完成后右下角提示「新回复」，点击一下跳到最新',
+      '会话消息保留上限从 300 条提高到 500 条',
+    ],
+  },
+  {
+    v: '0.10.0', date: '2026-11-30',
+    items: [
+      '设置里可开关静置陪伴模式，等待时间可在 20–90 秒之间调整',
+      '会话目录每行新增归档按钮，可直接归档或从「已归档」恢复',
+      '归档状态同步写入电脑端，电脑端会话列表同样生效',
+    ],
+  },
+  {
+    v: '0.9.6', date: '2026-11-30',
+    items: ['修复问题卡片多选：点击切换选中，按「确认选择」才提交（多选答案用顿号连接）'],
+  },
+  {
+    v: '0.9.5', date: '2026-11-30',
+    items: [
+      '退出 App 重进时自动终止所有未决的提问等待，不再占用 worker',
+    ],
+  },
+  {
+    v: '0.9.4', date: '2026-11-30',
+    items: [
+      'AskUserQuestion 等待改为 1 小时，回答前不会超时退出',
+      '问题卡片新增「取消（不回答）」',
+      '退出输入框后重新计时，不再立即进入陪伴模式',
+      '有新消息刷新时重置计时并退出陪伴模式；等待回复期间不进入',
+    ],
+  },
+  {
+    v: '0.9.3', date: '2026-11-30',
+    items: [
+      '修复输入框聚焦时仍会触发静置陪伴模式',
+      'AskUserQuestion 在手机端改为选项卡片（不再是允许/拒绝），答案自动回传给模型',
+    ],
+  },
+  {
+    v: '0.9.2', date: '2026-11-30',
+    items: [
+      '手机端支持 AskUserQuestion：问题渲染成选项卡片，点选后自动回传答案',
+    ],
+  },
+  {
+    v: '0.9.1', date: '2026-11-30',
+    items: [
+      '静置陪伴模式：20 秒无操作后聊天淡出、小人凝实放大并冒气泡陪聊',
+      '俏皮文案每 10–14 秒轮换；点小人会弹跳换话',
+      '触摸唤醒：小人快速弹跳并说「你回来啦」',
+      '抽屉/设置/重命名/图片/审批打开时不触发；尊重减弱动态效果',
+    ],
+  },
+  {
+    v: '0.9.0', date: '2026-11-30',
+    items: [
+      '加固：回到前台时自动清理残留覆盖层（图片查看/设置面板/重命名弹窗）',
+      '加固：会话刷新防并发，避免长会话重复渲染卡住主线程',
+    ],
+  },
+  {
+    v: '0.8.9', date: '2026-11-30',
+    items: ['输入框最大高度扩展到约 10 行'],
+  },
+  {
+    v: '0.8.8', date: '2026-11-30',
+    items: [
+      '输入框最大可显示行数扩展（约 5 行 → 8 行）',
+      '回答生成后，本轮工具调用自动折叠为「N 个操作」，可点击展开',
+      '图片预览增加淡入缩放动画',
+      '待发送的每张图片支持单独删除（缩略图右上角 ×）',
+    ],
+  },
+  {
+    v: '0.8.7', date: '2026-11-30',
+    items: [
+      '表格字体统一为正文样式',
+      '横竖屏切换不再放大字体（text-size-adjust 锁定 100%）',
+      '多图上传：一次最多 10 张，可多选，点缩略图查看大图',
+      '待发送的图片缩略图支持点击预览',
+    ],
+  },
+  {
+    v: '0.8.6', date: '2026-11-30',
+    items: ['背景小人再上移 3%'],
+  },
+  {
+    v: '0.8.5', date: '2026-11-29',
+    items: ['背景小人整体上移约 3%，视觉居中对齐屏幕'],
+  },
+  {
+    v: '0.8.4', date: '2026-11-29',
+    items: ['眨眼恢复 9 秒原频率；眼睛中间停留的调整保留'],
+  },
+  {
+    v: '0.8.3', date: '2026-11-29',
+    items: [
+      '眨眼频率 9 秒 → 16 秒一次',
+      '眼睛在中间停留更久（20 秒周期里约一半时间看正前方）',
+    ],
+  },
+  {
+    v: '0.8.2', date: '2026-11-29',
+    items: ['工具调用卡片改为透明底色，只留细边框，不再遮挡背景小人'],
+  },
+  {
+    v: '0.8.1', date: '2026-11-29',
+    items: ['小人的「轻摆」改为眼睛左右瞟看（身体不动），左看右看各停留几秒'],
+  },
+  {
+    v: '0.8.0', date: '2026-11-29',
+    items: [
+      '背景小人动画彩蛋：每 9 秒眨一次眼，20 秒周期左右轻摆',
+      '固定在屏幕中央，不随聊天滚动；尊重系统「减弱动态效果」设置',
+    ],
+  },
+  {
+    v: '0.7.9', date: '2026-11-29',
+    items: [
+      '修复段落间多余空行：pre-wrap 改为 normal（HTML 块间换行不再渲染成空白）',
+      '列表项内段落边距归零',
+    ],
+  },
+  {
+    v: '0.7.8', date: '2026-11-29',
+    items: [
+      '更新加速：HTML 请求加时间戳，绕过 GitHub CDN 的 10 分钟缓存',
+      'Service Worker 随版本号更新，推送后打开即是新版',
+    ],
+  },
+  {
+    v: '0.7.7', date: '2026-11-29',
+    items: ['正文字距进一步收紧：行高 1.52→1.42，段落/列表间距再压缩'],
+  },
+  {
+    v: '0.7.6', date: '2026-11-29',
+    items: ['图标 URL 加版本参数，绕过 Safari 书签的域名级图标缓存'],
+  },
+  {
+    v: '0.7.5', date: '2026-11-29',
+    items: [
+      '图标严格按官方造型重画：2:1 宽扁身体、黑色竖条眼、两侧耳朵、两条短腿',
+      '图标内容放大；水印同步新造型、眼睛加深',
+    ],
+  },
+  {
+    v: '0.7.4', date: '2026-11-29',
+    items: ['背景水印补上眼睛并放大'],
+  },
+  {
+    v: '0.7.3', date: '2026-11-29',
+    items: ['图标改为 Claude Code 官方的橙色方块小人造型（直角身体/竖条眼睛/小短腿）'],
+  },
+  {
+    v: '0.7.2', date: '2026-11-29',
+    items: [
+      '排版加密：消息间距、行高、字号全面收紧，同屏可读更多内容',
+      '橙色机器人图标：网页 favicon、桌面图标、聊天背景水印',
+    ],
+  },
+  {
+    v: '0.7.1', date: '2026-11-29',
+    items: ['上传文件大小上限 4MB → 6MB'],
+  },
+  {
+    v: '0.7.0', date: '2026-11-29',
+    items: [
+      '文档消息在历史里显示「📄 文件名」，不再显示为 [图片]',
+      'VSCode 写入的重复图片镜像消息不再显示',
+      '临时上传文件保留 30 天后再清理',
+    ],
+  },
+  {
+    v: '0.6.9', date: '2026-11-29',
+    items: [
+      '连续多个「[图片]」占位合并显示为一个',
+      'daemon 每小时清理超过 24 小时的临时上传文件',
+    ],
+  },
+  {
+    v: '0.6.8', date: '2026-11-29',
+    items: [
+      'PDF 改为逐页渲染成图片送给模型：保留排版、表格、图片和颜色',
+      '最多前 10 页作为图片，完整文本同时提取备查',
+    ],
+  },
+  {
+    v: '0.6.7', date: '2026-11-29',
+    items: [
+      'PDF 先提取纯文本再交给 Claude，避免大文件读取崩溃',
+      '会话里不再显示上传文档的内部提示文本',
+    ],
+  },
+  {
+    v: '0.6.6', date: '2026-11-29',
+    items: [
+      '支持上传文档：PDF / Word / Excel / PPT / 文本（≤4MB）',
+      '文档存到电脑临时目录，PDF 用 Read 读、Office 用 document-skills 处理',
+      '「＋」按钮同时支持拍照/选图和选文件',
+    ],
+  },
+  {
+    v: '0.6.5', date: '2026-11-29',
+    items: [
+      '版本号只保留在顶部标题下方，点击可看更新日志',
+      '设置面板点空白处即可收起',
+    ],
+  },
+  {
+    v: '0.6.4', date: '2026-11-29',
+    items: [
+      '输入框改为多行自适应（最多约 5 行），长文本一眼可见全部',
+      'Enter 发送、Shift+Enter 换行；发送后自动恢复单行高度',
+      '键盘弹出时输入区进一步压缩，减少占用空间',
+      '版本号显示在顶部标题、设置条右侧、输入框下方三处',
+    ],
+  },
+  {
+    v: '0.6.3', date: '2026-11-29',
+    items: [
+      '键盘弹出布局改用固定定位，修复页面错位与空白',
+      '设置面板新增版本号与更新日志入口（恢复会话后也能找到）',
+    ],
+  },
+  {
+    v: '0.6.2', date: '2026-11-29',
+    items: [
+      '修复键盘弹出时输入区上方大片空白（visualViewport 驱动布局高度）',
+      '顶部背景色延伸到底（html 背景补齐）',
+    ],
+  },
+  {
+    v: '0.6.1', date: '2026-11-29',
+    items: [
+      '修复工具结果被误显示为「[图片]」幽灵消息',
+      '输入框字号改为 16px，iOS 聚焦时页面不再自动放大',
+      '记住上次打开的会话，重开 App 自动恢复',
+    ],
+  },
+  {
+    v: '0.6.0', date: '2026-11-29',
+    items: [
+      '会话列表新增「已归档」分区（与电脑端一致，可折叠）',
+      '手机端可重命名会话（✎ 按钮），电脑端同步生效',
+      '重命名留空可恢复自动标题',
+    ],
+  },
+  {
+    v: '0.5.9', date: '2026-11-29',
+    items: [
+      '图片 base64 改用临时文件传参，修复 WinError 206（文件名或扩展名太长）',
+      '电脑端发的图片在手机历史里显示为 [图片] 占位',
+      '修复带文字图片消息刷新后缩略图丢失（按文本对齐缓存）',
+    ],
+  },
+  {
+    v: '0.5.8', date: '2026-11-29',
+    items: [
+      '图片改为 image block 直接进模型：电脑端会话里能看到原图',
+      '不再写临时文件、不再需要 Read 审批',
+      '手机端点击缩略图可全屏查看',
+    ],
+  },
+  {
+    v: '0.5.7', date: '2026-11-29',
+    items: ['错误气泡改为居中的系统提示样式，紧跟失败消息下方'],
+  },
+  {
+    v: '0.5.6', date: '2026-11-29',
+    items: [
+      '发送失败的消息连同红色错误气泡一起保留在对话历史里',
+      '错误气泡紧跟失败消息，不再出现在 Claude 回复区域',
+    ],
+  },
+  {
+    v: '0.5.5', date: '2026-11-29',
+    items: [
+      '错误提示改为红色气泡，并按会话保留在对话历史里',
+      '修复 worker 被大量 system 事件卡死（不再上传系统事件）',
+    ],
+  },
+  {
+    v: '0.5.4', date: '2026-11-29',
+    items: [
+      '修复手机端图片消息发送后消失：保留 [图片] 占位',
+      '本地缓存最近 5 张图片，刷新会话后仍能显示',
+    ],
+  },
+  {
+    v: '0.5.3', date: '2026-11-29',
+    items: [
+      '图片上传：输入框左侧 ＋ 选图/拍照，自动压缩后随指令发送',
+      'Claude 会先用 Read 查看图片再回答（需执行 cloudbase-image.sql）',
+    ],
+  },
+  {
+    v: '0.5.2', date: '2026-11-29',
+    items: [
+      '调试小字移到输入区上方，不再遮挡界面',
+      '模型/模式/Effort 与电脑端同步：以电脑为基准，打开时恢复上次改动',
+      'Effort 显示完整档位：Auto / Low / Medium / High / Extra high / Max',
+      '新增 Ultracode 开关（独立于 Effort，模型不支持时自动忽略）',
+      '模式新增 Auto（自动判断是否审批）',
+    ],
+  },
+  {
+    v: '0.5.1', date: '2026-11-29',
+    items: [
+      '修复新会话发送后不自动刷新：session_id 从 result 事件即时取用',
+      '事件轮询超时 30→60 秒；session_id 轮询延长到 5 分钟',
+      '修复同步偶发崩溃导致部分会话不同步',
+    ],
+  },
+  {
+    v: '0.5.0', date: '2026-11-29',
+    items: ['审批机制：Claude 调用工具前手机弹审批卡片（允许/拒绝）', '审批超时 90 秒自动拒绝'],
+  },
+  {
+    v: '0.4.8', date: '2026-11-29',
+    items: ['修复核心问题：按最后一条消息ID判断变化（之前按数量，300条上限导致检测不到）', '调试小字移到顶部居中'],
+  },
+  {
+    v: '0.4.7', date: '2026-11-29',
+    items: ['右下角增加刷新调试信息（排查刷新不生效）'],
+  },
+  {
+    v: '0.4.6', date: '2026-11-29',
+    items: ['发送后并行轮询 session_id，拿到即启动会话刷新'],
+  },
+  {
+    v: '0.4.5', date: '2026-11-29',
+    items: ['发送后立即启动刷新（不再等事件轮询）', '事件轮询 30 秒超时，交给会话刷新兜底'],
+  },
+  {
+    v: '0.4.4', date: '2026-11-29',
+    items: [
+      '发送消息后自动启动会话刷新（之前只有点开已有会话才启动）',
+      '从后台/锁屏回来时立即刷新（iOS 会冻结 JS）',
+    ],
+  },
+  {
+    v: '0.4.3', date: '2026-11-29',
+    items: [
+      'PWA 每次打开强制拉取最新 HTML（桌面快捷方式不再卡旧版）',
+      '会话同步间隔 30 秒 → 10 秒',
+      '补全 0.4.0–0.4.2 的更新日志',
+    ],
+  },
+  {
+    v: '0.4.2', date: '2026-11-28',
+    items: ['会话自动刷新：打开会话后每 3 秒增量追加新消息'],
+  },
+  {
+    v: '0.4.1', date: '2026-11-28',
+    items: ['修复 CloudBase RPC 路径（/rest/v1/rpc → /rpc）'],
+  },
+  {
+    v: '0.4.0', date: '2026-11-28',
+    items: ['后端从 Supabase 切换到腾讯云 CloudBase（国内节点，网络延迟降至 1/3）'],
+  },
+  {
+    v: '0.3.6', date: '2026-11-28',
+    items: ['关闭逐字流式，改为完整消息，大幅减少事件数', '处理 text 事件类型'],
+  },
+  {
+    v: '0.3.5', date: '2026-11-28',
+    items: [
+      '事件轮询 1.2 秒 → 0.3 秒，流式回复延迟显著降低',
+      'daemon 批量写入事件，减少 Supabase 往返',
+      '检测电脑端活跃会话，避免同时写入分叉',
+    ],
+  },
+  {
+    v: '0.3.4', date: '2026-11-28',
+    items: [
+      '修复发送消息的格式：时间显示在气泡右下角',
+      '轮询间隔改为 1 秒，会话同步改为 30 秒',
+    ],
+  },
+  {
+    v: '0.3.3', date: '2026-11-28',
+    items: [
+      '设置改为输入框上方的选项条，点开展开详细设置',
+      '更新日志入口移到页面顶部，一进页面就能看到',
+    ],
+  },
+  {
+    v: '0.3.2', date: '2026-11-28',
+    items: [
+      '手机端可切换模型、模式（Manual/Edit/Plan/Auto）、Effort',
+      '模型与模式随每条指令发送，电脑端按此执行',
+    ],
+  },
+  {
+    v: '0.3.1', date: '2026-11-28',
+    items: [
+      '时间位置调整：用户消息右下角，Claude 消息左下角',
+    ],
+  },
+  {
+    v: '0.3.0', date: '2026-11-28',
+    items: [
+      '消息显示发送时间',
+      '顶部标题跟随当前会话',
+      '历史消息扩展到最近 300 条',
+      'Markdown 渲染（标题/表格/代码块）',
+      'Service Worker + 自动更新检查',
+    ],
+  },
+  {
+    v: '0.2.0', date: '2026-11-28',
+    items: [
+      'RPC + PIN 安全加固，anon key 公开无害',
+      '会话标题与电脑端完全一致',
+      '会话列表自动清理过期项',
+    ],
+  },
+  {
+    v: '0.1.0', date: '2026-11-28',
+    items: [
+      '初始版本：聊天、会话列表、流式回复、审批卡片',
+      'Supabase 跨网通道，电脑离线时指令排队',
+    ],
+  },
+];
+
+// 更新日志按大版本（major.minor）分组：当前大版本展开，历史大版本折叠
+const LOG_OPEN_GROUPS = new Set();
+let logGroupsReady = false;
+
+function renderChangelog() {
+  const body = $('logBody');
+  const currentKey = APP_VERSION.split('.').slice(0, 2).join('.');
+  if (!logGroupsReady) {
+    LOG_OPEN_GROUPS.add(currentKey);
+    logGroupsReady = true;
+  }
+  const groups = [];
+  for (const entry of CHANGELOG) {
+    const parts = String(entry.v).split('.');
+    const key = parts[0] + '.' + (parts[1] || '0');
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = {key, entries: []};
+      groups.push(g);
+    }
+    g.entries.push(entry);
+  }
+  body.innerHTML = '';
+  for (const g of groups) {
+    const patches = g.entries.map((e) => Number(String(e.v).split('.')[2] || 0));
+    const min = Math.min(...patches);
+    const max = Math.max(...patches);
+    const range = min === max
+      ? 'v' + g.key + '.' + min
+      : 'v' + g.key + '.' + min + ' – v' + g.key + '.' + max;
+    const isCurrent = g.key === currentKey;
+    const open = LOG_OPEN_GROUPS.has(g.key);
+    const head = el('button', 'loggroup' + (isCurrent ? ' current' : ''));
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const top = el('div', 'lg-top');
+    top.appendChild(el('span', 'lg-title', 'v' + g.key));
+    if (isCurrent) top.appendChild(el('span', 'lg-badge', '当前'));
+    top.appendChild(el('span', 'lg-chev', open ? '▾' : '▸'));
+    head.appendChild(top);
+    head.appendChild(el('div', 'lg-meta', range + ' · ' + g.entries.length + ' 个版本'));
+    body.appendChild(head);
+
+    const box = el('div', 'loggroupbody');
+    if (!open) box.style.display = 'none';
+    for (const entry of g.entries) {
+      const vh = el('div', 'logver', 'v' + entry.v);
+      vh.appendChild(el('span', 'logdate', entry.date));
+      box.appendChild(vh);
+      for (const item of entry.items) box.appendChild(el('div', 'logitem', item));
+    }
+    body.appendChild(box);
+    head.addEventListener('click', () => {
+      const nowOpen = box.style.display === 'none';
+      box.style.display = nowOpen ? '' : 'none';
+      head.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+      const chev = head.querySelector('.lg-chev');
+      if (chev) chev.textContent = nowOpen ? '▾' : '▸';
+      if (nowOpen) LOG_OPEN_GROUPS.add(g.key);
+      else LOG_OPEN_GROUPS.delete(g.key);
+    });
+  }
+}
+
+$('logBtn').addEventListener('click', () => {
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+$('logClose').addEventListener('click', () => $('logModal').classList.add('hidden'));
+$('logModal').addEventListener('click', (e) => {
+  if (e.target === $('logModal')) $('logModal').classList.add('hidden');
+});
+
+// ---- 设置面板 ----
+const MODE_LABEL = { default: 'Manual', auto: 'Auto', acceptEdits: 'Edit', plan: 'Plan', bypassPermissions: 'Bypass' };
+const EFFORT_LABEL = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
+
+function updateChips() {
+  $('chipModel').textContent = '模型: ' + (SETTINGS.model ? SETTINGS.model.replace(/\[[^\]]*\]$/, '') : 'Default');
+  $('chipMode').textContent = '模式: ' + (MODE_LABEL[SETTINGS.mode] || 'Manual');
+  $('chipMode').classList.toggle('warn', SETTINGS.mode === 'bypassPermissions');
+  $('chipEffort').textContent = 'Effort: ' + (EFFORT_LABEL[SETTINGS.effort] || 'Auto') + (SETTINGS.ultracode ? ' · Ultra' : '');
+  $('chipEffort').classList.toggle('warn', !!SETTINGS.ultracode);
+}
+
+function updateModeNote() {
+  const m = $('setMode').value;
+  $('modeNote').textContent =
+    m === 'bypassPermissions' ? '⚠ 自动批准所有操作，包括删除文件、运行命令。只在可信任务中使用。'
+    : m === 'auto' ? '由 Claude 判断操作是否需要审批，只读操作直接放行。'
+    : m === 'acceptEdits' ? '自动接受文件编辑，运行命令仍会请求审批。'
+    : m === 'plan' ? '只读分析，不会修改任何文件。'
+    : '每个工具调用都会在手机上请求审批。';
+}
+
+function syncSettingsUI() {
+  // 电脑基准值的模型可能不在固定选项里：动态补一项，避免下拉显示为空
+  const sel = $('setModel');
+  if (SETTINGS.model && !Array.from(sel.options).some((o) => o.value === SETTINGS.model)) {
+    const opt = document.createElement('option');
+    opt.value = SETTINGS.model;
+    opt.textContent = SETTINGS.model;
+    sel.appendChild(opt);
+  }
+  sel.value = SETTINGS.model;
+  $('setMode').value = SETTINGS.mode;
+  $('setEffort').value = SETTINGS.effort;
+  $('setUltra').checked = !!SETTINGS.ultracode;
+  updateModeNote();
+  updateChips();
+}
+
+// 拉取电脑端基准设置：电脑改过 → 采用电脑值；没改 → 保留手机上次的改动
+async function pullSettings() {
+  try {
+    const rows = await rpc('cc_get_settings');
+    const row = rows && rows[0];
+    if (!row) return;
+    const d = {
+      model: row.model || '',
+      mode: row.mode || 'default',
+      effort: row.effort || '',
+      ultracode: !!row.ultracode,
+    };
+    let snap = null;
+    try { snap = JSON.parse(localStorage.getItem('cc_desktop_snapshot') || 'null'); } catch (e) { /* 忽略 */ }
+    const changed = !snap || ['model', 'mode', 'effort', 'ultracode']
+      .some((k) => String(snap[k] ?? '') !== String(d[k] ?? ''));
+    if (changed) {
+      Object.assign(SETTINGS, d);
+      saveSettings();
+      localStorage.setItem('cc_desktop_snapshot', JSON.stringify(d));
+      syncSettingsUI();
+    }
+  } catch (e) { /* 云端未执行设置 SQL 或离线：保持手机记忆 */ }
+}
+
+$('setBar').addEventListener('click', () => {
+  $('setPanel').classList.toggle('open');
+});
+$('setModel').addEventListener('change', (e) => {
+  SETTINGS.model = e.target.value;
+  saveSettings();
+  updateChips();
+});
+$('setMode').addEventListener('change', (e) => {
+  SETTINGS.mode = e.target.value;
+  saveSettings();
+  updateModeNote();
+  updateChips();
+});
+$('setEffort').addEventListener('change', (e) => {
+  SETTINGS.effort = e.target.value;
+  saveSettings();
+  updateChips();
+});
+$('setUltra').addEventListener('change', (e) => {
+  SETTINGS.ultracode = e.target.checked;
+  saveSettings();
+  updateChips();
+});
+
+function syncIdleUI() {
+  $('setIdle').checked = idleCfg.enabled;
+  $('setIdleSec').value = idleCfg.sec;
+  $('setIdleSec').disabled = !idleCfg.enabled;
+  $('idleDurRow').classList.toggle('off', !idleCfg.enabled);
+  $('idleSecVal').textContent = idleCfg.sec + ' 秒';
+}
+
+$('setIdle').addEventListener('change', (e) => {
+  idleCfg.enabled = e.target.checked;
+  try { localStorage.setItem('cc_idle_enabled', idleCfg.enabled ? '1' : '0'); } catch (err) { /* 忽略 */ }
+  syncIdleUI();
+  lastActivity = Date.now();
+  if (!idleCfg.enabled) exitIdle({ welcome: false });
+});
+
+$('setIdleSec').addEventListener('input', (e) => {
+  const raw = parseInt(e.target.value, 10);
+  idleCfg.sec = Math.min(IDLE_MAX_SEC, Math.max(IDLE_MIN_SEC, isNaN(raw) ? IDLE_MIN_SEC : raw));
+  $('idleSecVal').textContent = idleCfg.sec + ' 秒';
+});
+
+$('setIdleSec').addEventListener('change', () => {
+  try { localStorage.setItem('cc_idle_sec', String(idleCfg.sec)); } catch (err) { /* 忽略 */ }
+  lastActivity = Date.now();
+});
+$('welcomeLog').addEventListener('click', (e) => {
+  e.preventDefault();
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+$('setVer').textContent = '版本 v' + APP_VERSION;
+$('welcomeLog').textContent = 'v' + APP_VERSION + ' 更新日志';
+$('logBtn').textContent = 'v' + APP_VERSION;
+if (!$('projPath').textContent) $('projPath').textContent = 'v' + APP_VERSION;
+$('projPath').style.cursor = 'pointer';
+$('projPath').addEventListener('click', () => {
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+
+// 点击设置面板以外的区域时收起
+document.addEventListener('click', (e) => {
+  const panel = $('setPanel');
+  if (!panel.classList.contains('open')) return;
+  if (panel.contains(e.target) || $('setBar').contains(e.target)) return;
+  panel.classList.remove('open');
+});
+$('setLogLink').addEventListener('click', (e) => {
+  e.preventDefault();
+  renderChangelog();
+  $('logModal').classList.remove('hidden');
+});
+
+// 从后台/锁屏回来时立即刷新（iOS 会冻结 JS）
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    // 回到前台时清理可能残留的覆盖层，避免点击被挡
+    document.querySelectorAll('.imgview.show').forEach((v) => v.classList.remove('show'));
+    $('setPanel').classList.remove('open');
+    $('renameModal').classList.add('hidden');
+    // 静置陪伴：回前台重置计时并清掉可能残留的陪伴状态
+    lastActivity = Date.now();
+    if (idleActive) exitIdle({ welcome: false });
+    if (state.sessionId) refreshSession();
+    pullSettings(); // 回到前台时同步电脑设置
+    if (document.querySelector('.filecard')) refreshFiles();
+  } else {
+    // 页面隐藏：静默退出陪伴模式，避免回来看到残留淡出层
+    exitIdle({ welcome: false });
+    clearWmTimers();
+    const b = $('wmBubble');
+    if (b) b.classList.remove('show');
+    document.body.classList.remove('wmwave');
+  }
+});
+
+syncSettingsUI();
+syncIdleUI();
+
+// ---- Service Worker：离线缓存 + 更新后自动刷新 ----
+if ('serviceWorker' in navigator) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (state.busy || cmdRunning) {
+      // 执行中的任务不打断：等命令结束后由 setSendState(false) 触发刷新
+      swReloadPending = true;
+      return;
+    }
+    if (refreshing) return;
+    refreshing = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js?v=' + APP_VERSION).catch(() => {});
+}
+
+(async function boot() {
+  if (!PIN) {
+    $('pinModal').classList.remove('hidden');
+    $('pinInput').focus();
+    return;
+  }
+  const ok = await tryPin(PIN);
+  if (ok) {
+    // 退出 App 重进：终止所有未决的提问等待，避免占用 worker 影响新任务
+    rpc('cc_cancel_pending_questions').catch(() => {});
+    restoreLastSession(); // 恢复到上次打开的会话
+  } else {
+    $('pinModal').classList.remove('hidden');
+    $('pinInput').focus();
+  }
+})();
+</script>
+</body>
+</html>

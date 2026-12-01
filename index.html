@@ -14,7 +14,7 @@
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   :root{
-    --bg:#FAF9F5;--card:#fff;--ink:#1F1E1D;--muted:#7A756C;--faint:#A39D93;
+    --bg:#FAF9F5;--card:#fff;--ink:#1F1E1D;--muted:#5F5A52;--faint:#6E685E;
     --line:#E7E3DA;--accent:#D97757;--accent-deep:#B85F3E;--accent-soft:#FCF1EB;
     --accent-line:#EDD3C5;--green:#3E8E62;
   }
@@ -111,6 +111,21 @@
     body.idle #wm .wmbox svg{transform:none}
     #wm .wmbubble{transform:translateX(-50%);transition:opacity .15s ease}
     #wm .wmbubble.show{transform:translateX(-50%)}
+  }
+  /* 小屏（iPhone SE 等 375 以下）：收紧标题与设置条，避免横向挤压 */
+  @media (max-width:360px){
+    header{padding:0 8px}
+    .title b{max-width:150px}
+    .setbar{gap:6px;padding-left:10px;padding-right:10px}
+    .bubble-user{font-size:13.5px}
+  }
+  /* 横屏矮屏：压缩头部与设置条，把高度还给聊天区 */
+  @media (orientation:landscape) and (max-height:520px){
+    header{height:44px}
+    #dbg{display:none}
+    .setbar{padding-top:4px;padding-bottom:4px}
+    .setpanel{max-height:64vh}
+    .fvhead{padding-top:8px}
   }
   .day{align-self:center;font-size:11px;color:var(--faint);margin:1px 0;text-align:center}
   .bubble-user{max-width:100%;background:#2B2A28;color:#fff;
@@ -230,6 +245,7 @@
   .imgview.show img{transform:scale(1)}
   .thumbwrap{position:relative;flex:none}
   .thumbwrap img{display:block}
+  .thumbx::after{content:'';position:absolute;inset:-9px}
   .thumbx{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;
     background:#2B2A28;color:#fff;border:2px solid var(--bg);font-size:11px;line-height:1;padding:0}
   .filemsg{display:flex;max-width:100%}
@@ -306,7 +322,8 @@
   .sess:active{background:#F3EFE7}
   .sess.active{background:#F3EFE7}
   .sacts{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:1px}
-  .sacts span{display:block;color:var(--faint);padding:8px 4px;line-height:1}
+  .sacts span{display:block;position:relative;color:var(--faint);padding:10px 7px;line-height:1}
+  .sacts span::after{content:'';position:absolute;inset:-6px -4px}
   .sacts span:active{color:var(--accent-deep)}
   .sacts svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .sedit{font-size:13px}
@@ -374,7 +391,8 @@
   .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
   .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
     font-weight:600;margin-left:auto;padding:2px 4px}
-  #dbg{flex:none;height:14px;line-height:14px;padding:0 14px;font-size:9px;color:var(--faint);
+  /* 刷新统计默认隐藏：只保留给排障用，不占手机屏幕、不暴露会话 id */
+  #dbg{display:none;flex:none;height:14px;line-height:14px;padding:0 14px;font-size:9px;color:var(--faint);
     position:relative;z-index:1;
     background:var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     text-align:left;pointer-events:none;user-select:none}
@@ -458,8 +476,8 @@
 </header>
 
 <div id="chatwrap">
-  <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.1 更新日志</a></div>
+  <main id="chat" aria-live="polite">
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.2 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -538,12 +556,12 @@
     <button class="attach" id="attachBtn" aria-label="发送图片">＋</button>
     <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv" multiple hidden>
     <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
-    <button class="send" id="sendBtn">↑</button>
+    <button class="send" id="sendBtn" aria-label="发送">↑</button>
   </footer>
 </div>
 
 <div id="scrim"></div>
-<aside id="drawer">
+<aside id="drawer" role="navigation" aria-label="会话列表">
   <div class="dhead">
     <div class="dproj">
       <span id="dProj">Claude Code</span>
@@ -556,19 +574,19 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.14.1</button>
+    <button class="verbtn" id="logBtn">v0.14.2</button>
   </div>
 </aside>
 
 
-<div id="logModal" class="hidden">
+<div id="logModal" class="hidden" role="dialog" aria-modal="true" aria-label="更新日志">
   <div class="logcard">
     <div class="loghead"><span>更新日志</span><button id="logClose">关闭</button></div>
     <div class="logbody" id="logBody"></div>
   </div>
 </div>
 
-<div id="pinModal" class="hidden">
+<div id="pinModal" class="hidden" role="dialog" aria-modal="true" aria-label="输入 PIN">
   <div class="ph">输入 PIN</div>
   <div class="ps">与电脑上 cc-remote/daemon/.env 里的 CC_REMOTE_PIN 一致</div>
   <input id="pinInput" type="password" placeholder="12 位 PIN" autocomplete="off">
@@ -576,7 +594,7 @@
   <div id="pinErr"></div>
 </div>
 
-<div id="renameModal" class="hidden">
+<div id="renameModal" class="hidden" role="dialog" aria-modal="true" aria-label="重命名会话">
   <div id="renameBox">
     <div class="rh">重命名会话</div>
     <input id="renameInput" type="text" placeholder="输入新名称，留空恢复自动标题">
@@ -3126,8 +3144,16 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.14.2';
 const CHANGELOG = [
+  {
+    v: '0.14.2', date: '2026-12-01',
+    items: [
+      '界面可读性：加深次要文字对比度；隐藏刷新统计调试条，不再占用屏幕或暴露会话编号',
+      '小屏与横屏适配：窄屏收紧标题与设置条，横屏压缩头部把高度还给聊天区',
+      '归档、编辑、删除等小按钮扩大可点击热区，减少误触；弹窗与聊天区补充无障碍语义',
+    ],
+  },
   {
     v: '0.14.1', date: '2026-12-01',
     items: [
