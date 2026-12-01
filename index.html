@@ -483,7 +483,7 @@
 
 <div id="chatwrap">
   <main id="chat" aria-live="polite">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.4 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.5 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -583,7 +583,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.14.4</button>
+    <button class="verbtn" id="logBtn">v0.14.5</button>
   </div>
 </aside>
 
@@ -1743,10 +1743,16 @@ function watchCommand(cmdId) {
   stopCmdWatch();
   cmdRunning = true;
   setSendState(true);
+  let offlineWarned = false;
   const tick = async () => {
     try {
       const meta = await rpc('cc_get_command_meta', { p_command: cmdId });
       const st = meta && meta.status;
+      // 事件轮询 60 秒已超时；命令仍未被领取，多半是电脑休眠或离线
+      if (st === 'pending' && !offlineWarned) {
+        offlineWarned = true;
+        showToast('电脑端可能休眠或离线，消息已排队，唤醒后自动执行');
+      }
       if (!meta || st === 'done' || st === 'failed' || st === 'cancelled') {
         stopCmdWatch();
         stopApprovalPoll();
@@ -3163,7 +3169,7 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.14.4';
+const APP_VERSION = '0.14.5';
 // 每个大版本的一句话总结：显示在对应版本卡片上，折叠时也能一眼看到重点
 const VERSION_SUMMARIES = {
   '0.14': '全面安全审计与地基加固：云端权限收敛、Markdown 消毒、暂停/审批/会话状态机修复、UI 适配',
@@ -3183,6 +3189,12 @@ const VERSION_SUMMARIES = {
 };
 
 const CHANGELOG = [
+  {
+    v: '0.14.5', date: '2026-12-01',
+    items: [
+      '发送后 60 秒仍无响应且命令未被领取时，提示「电脑端可能休眠或离线，消息已排队」',
+    ],
+  },
   {
     v: '0.14.4', date: '2026-12-01',
     items: [
