@@ -459,7 +459,7 @@
 
 <div id="chatwrap">
   <main id="chat">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.0 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.1 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
@@ -556,7 +556,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.14.0</button>
+    <button class="verbtn" id="logBtn">v0.14.1</button>
   </div>
 </aside>
 
@@ -1494,6 +1494,8 @@ function addAssistantShell() {
 }
 
 let turnTools = [];
+// 当前流式回复的助手文本节点：工具卡插入后仍能准确定位（重绘后脱离 DOM 则停止写入）
+let currentAssistantTxt = null;
 
 function makeToolCard(name, detail) {
   const card = el('div', 'tool');
@@ -1620,14 +1622,18 @@ function handleEvent(ev) {
   const p = ev.payload || {};
   if (p.type === 'text' && p.text) {
     // 完整消息（关闭逐字流式时）
-    const last = chat.querySelector('.msg:last-of-type .txt');
+    const last = (currentAssistantTxt && currentAssistantTxt.isConnected)
+      ? currentAssistantTxt
+      : null;
     if (last) {
       last.dataset.raw = p.text;
       last.innerHTML = renderMarkdown(p.text);
     }
     scrollBottom();
   } else if (p.type === 'delta' && p.text) {
-    const last = chat.querySelector('.msg:last-of-type .txt');
+    const last = (currentAssistantTxt && currentAssistantTxt.isConnected)
+      ? currentAssistantTxt
+      : null;
     if (last) {
       const raw = (last.dataset.raw || '') + p.text;
       last.dataset.raw = raw;
@@ -1675,6 +1681,7 @@ function handleEvent(ev) {
 
 let cmdRunning = false;
 let cmdWatchTimer = null;
+let swReloadPending = false; // 新版本就绪但正在执行任务：等结束再刷新
 
 function setSendState(running) {
   const btn = $('sendBtn');
@@ -1687,11 +1694,21 @@ function setSendState(running) {
   }
   btn.textContent = running ? '' : '↑';
   btn.setAttribute('aria-label', running ? '暂停当前任务' : '发送');
+  // 任务结束且先前有新版本待刷新：现在再 reload，避免打断执行
+  if (!running && swReloadPending) {
+    swReloadPending = false;
+    setTimeout(() => location.reload(), 800);
+  }
 }
 
 function stopCmdWatch() {
   if (cmdWatchTimer) { clearInterval(cmdWatchTimer); cmdWatchTimer = null; }
   cmdRunning = false;
+}
+
+// 审批只在命令执行期间轮询；命令结束后必须停掉，避免永久 RPC 与跨会话旧卡片
+function stopApprovalPoll() {
+  if (approvalPoll) { clearInterval(approvalPoll); approvalPoll = null; }
 }
 
 // 任务可能比事件轮询（60 秒）更久：持续查命令状态，结束后再把按钮恢复成发送
@@ -1705,6 +1722,8 @@ function watchCommand(cmdId) {
       const st = meta && meta.status;
       if (!meta || st === 'done' || st === 'failed' || st === 'cancelled') {
         stopCmdWatch();
+        stopApprovalPoll();
+        currentAssistantTxt = null;
         if (currentCommandId === cmdId) currentCommandId = null;
         setSendState(false);
         if (st === 'cancelled') {
@@ -1753,17 +1772,25 @@ async function send() {
   // 手机端气泡直接显示原图（原格式，零转码）；压缩图只用于模型输入与刷新后的缓存
   const firstOrig = PENDING_ORIGINALS.find((o) => o && o.file && o.url);
   const displayImg = firstOrig ? firstOrig.url : (imgs[0] || null);
-  if (firstOrig && prompt) SESSION_ORIGINAL_IMGS[prompt] = firstOrig.url;
+  if (firstOrig && prompt) {
+    const oldUrl = SESSION_ORIGINAL_IMGS[prompt];
+    if (oldUrl && oldUrl !== firstOrig.url) {
+      try { URL.revokeObjectURL(oldUrl); } catch (_) {}
+    }
+    SESSION_ORIGINAL_IMGS[prompt] = firstOrig.url;
+  }
   const sentTs = new Date().toISOString();
   addUser(prompt || fallbackText, displayImg);
   LAST_SEND = { text: prompt, img: displayImg, ts: sentTs };
   const txtEl = addAssistantShell();
+  currentAssistantTxt = txtEl;
   // 立即启动会话刷新（不等事件轮询结束；轮询可能因手机网络慢而卡住）
   if (state.sessionId && !refreshTimer) {
     refreshTimer = setInterval(refreshSession, 3000);
   }
 
   let gotFinal = false; // 是否收到 result/error（用来判断回复彻底结束）
+  let sidPoll = null; // 新会话拿 session_id 的轮询（异常路径也要能清掉）
   try {
     const sendArgs = {
       p_prompt: prompt, p_session: state.sessionId, p_project: state.projectPath,
@@ -1824,9 +1851,10 @@ async function send() {
       }
     }
     if (imgs.length) {
-      // 首图原图 URL 已交给聊天气泡，其余原图 URL 释放掉
+      // 只有带文字、且已交给聊天气泡的原图 URL 需要保留（供重绘显示）；其余释放
+      const keepUrl = (prompt && firstOrig) ? firstOrig.url : null;
       for (const o of PENDING_ORIGINALS) {
-        if (o && o.url && o.url !== displayImg) {
+        if (o && o.url && o.url !== keepUrl) {
           try { URL.revokeObjectURL(o.url); } catch (_) {}
         }
       }
@@ -1854,7 +1882,7 @@ async function send() {
     // 并行轮询 session_id（worker 执行后写入）；拿到后立即启动会话刷新。
     // 注意：事件轮询结束时不能停掉它——新会话的 session_id 可能还没写入，停掉就再也不会刷新了。
     let sidTries = 0;
-    const sidPoll = setInterval(async () => {
+    sidPoll = setInterval(async () => {
       sidTries += 1;
       if (sidTries > 150) { clearInterval(sidPoll); return; } // 5 分钟上限
       try {
@@ -1894,6 +1922,7 @@ async function send() {
       /* SQL 未执行或离线：result 事件已带 session_id */
     }
   } catch (err) {
+    if (sidPoll) clearInterval(sidPoll);
     const shell = txtEl.parentElement;
     if (shell && !txtEl.textContent) shell.remove(); // 去掉空的 Claude 气泡
     handleSendError('发送失败：' + err.message);
@@ -1901,6 +1930,9 @@ async function send() {
     state.busy = false;
     if (gotFinal) {
       stopCmdWatch();
+      stopApprovalPoll();
+      currentAssistantTxt = null;
+      currentCommandId = null;
       setSendState(false);
     } else if (currentCommandId) {
       // 事件轮询 60 秒超时但任务仍在跑：按钮保持暂停，直到命令真正结束
@@ -2188,10 +2220,15 @@ function renderMessages(msgs, opts = {}) {
       m: { role: 'user', content: r.text, sent_at: r.ts }, img: null,
     })))
     .concat(errs.map((e) => ({ m: { role: 'error', content: e.text, sent_at: e.ts }, img: null })))
-    .concat(fails.flatMap((f) => [
-      { m: { role: 'user', content: f.text || '[图片]', sent_at: f.ts }, img: null },
-      { m: { role: 'error', content: f.error, sent_at: f.ts }, img: null },
-    ]))
+    .concat(fails.flatMap((f) => {
+      // 同一条消息若已由 cc_sent 本地暂存显示，就不要再重复一个用户气泡
+      const dup = sentLocals.some((r) => (r.text || '') === (f.text || '')
+        && Math.abs(new Date(r.ts).getTime() - new Date(f.ts).getTime()) < 180000);
+      return [
+        ...(dup ? [] : [{ m: { role: 'user', content: f.text || '[图片]', sent_at: f.ts }, img: null }]),
+        { m: { role: 'error', content: f.error, sent_at: f.ts }, img: null },
+      ];
+    }))
     .concat(paused.map((p) => ({ m: { role: '__paused__', content: '', sent_at: p.ts }, img: null })))
     .sort((a, b) => new Date(a.m.sent_at || 0) - new Date(b.m.sent_at || 0));
   // 连续的工具调用合并成一个可折叠分组
@@ -2286,7 +2323,8 @@ function cacheFailed(sid, rec) {
     const all = JSON.parse(localStorage.getItem('cc_failed') || '{}');
     const key = sid || '_global';
     const list = all[key] || [];
-    list.push(rec);
+    // RPC 失败文本可能是整页 HTML，截断后再存，避免撑爆 localStorage
+    list.push({ ...rec, error: String(rec.error || '').slice(0, 300) });
     all[key] = list.slice(-20);
     localStorage.setItem('cc_failed', JSON.stringify(all));
   } catch (e) { /* 忽略 */ }
@@ -2370,9 +2408,35 @@ async function checkApprovals() {
 
 function renderApprovalQuestion(a) {
   const qs = (a.tool_input && a.tool_input.questions) || [];
-  // 同一次提问的所有问题卡共享一个 approval：回答任意一个后，其余卡片一并收起
+  // 同一次提问的所有问题卡共享一个 approval：
+  // 单问题点选即提交；多问题各自作答，全部回答后合并成一份答案提交（JSON），不再丢后面的问题
+  const answers = {};
+  let submitting = false;
   const closeCards = () => {
     document.querySelectorAll(`.qcard[data-approval="${a.id}"]`).forEach((n) => n.remove());
+  };
+  const allAnswered = () => qs.every((q) => q && answers[q.question] !== undefined);
+  const submit = async () => {
+    if (submitting || !allAnswered()) return;
+    submitting = true;
+    let payload;
+    if (qs.length === 1) payload = String(answers[qs[0].question] || '');
+    else payload = JSON.stringify(answers);
+    try {
+      await rpc('cc_resolve_approval', {
+        p_approval: a.id, p_status: 'allow', p_answer: payload,
+      });
+      closeCards();
+    } catch (e) {
+      submitting = false;
+      showToast('提交回答失败，请重试');
+    }
+  };
+  const pick = (q, value, card) => {
+    if (submitting) return;
+    answers[q.question] = value;
+    card.classList.add('answered');
+    if (qs.length === 1 || allAnswered()) submit();
   };
   for (const q of qs) {
     if (!q || !q.question) continue;
@@ -2384,12 +2448,13 @@ function renderApprovalQuestion(a) {
     const multi = !!q.multiSelect;
     const picked = new Set();
     let okBtn = null;
-    const updateOk = () => { if (okBtn) okBtn.disabled = picked.size === 0; };
+    const updateOk = () => { if (okBtn) okBtn.disabled = picked.size === 0 || submitting; };
     for (const opt of q.options || []) {
       const b = el('button', 'qopt');
       b.appendChild(el('div', 'qolabel', opt.label || ''));
       if (opt.description) b.appendChild(el('div', 'qodesc', opt.description));
-      b.addEventListener('click', async () => {
+      b.addEventListener('click', () => {
+        if (submitting) return;
         if (multi) {
           if (picked.has(opt.label)) picked.delete(opt.label);
           else picked.add(opt.label);
@@ -2397,35 +2462,32 @@ function renderApprovalQuestion(a) {
           updateOk();
           return;
         }
-        try {
-          await rpc('cc_resolve_approval', {
-            p_approval: a.id, p_status: 'allow', p_answer: opt.label,
-          });
-        } catch (e) { /* 忽略 */ }
-        closeCards();
+        card.querySelectorAll('.qopt').forEach((n) => n.classList.remove('sel'));
+        b.classList.add('sel');
+        pick(q, opt.label, card);
       });
       opts.appendChild(b);
     }
     const cancel = el('button', 'qopt qcancel', '取消（不回答）');
     cancel.addEventListener('click', async () => {
+      if (submitting) return;
+      submitting = true;
       try {
         await rpc('cc_resolve_approval', { p_approval: a.id, p_status: 'deny' });
-      } catch (e) { /* 忽略 */ }
-      closeCards();
+        closeCards();
+      } catch (e) {
+        submitting = false;
+        showToast('取消失败，请重试');
+      }
     });
     opts.appendChild(cancel);
     card.appendChild(opts);
     if (multi) {
       okBtn = el('button', 'qok', '确认选择');
       okBtn.disabled = true;
-      okBtn.addEventListener('click', async () => {
-        if (!picked.size) return;
-        try {
-          await rpc('cc_resolve_approval', {
-            p_approval: a.id, p_status: 'allow', p_answer: Array.from(picked).join('、'),
-          });
-        } catch (e) { /* 忽略 */ }
-        closeCards();
+      okBtn.addEventListener('click', () => {
+        if (!picked.size || submitting) return;
+        pick(q, Array.from(picked).join('、'), card);
       });
       card.appendChild(okBtn);
     }
@@ -2471,17 +2533,21 @@ function renderApproval(a) {
 }
 
 let refreshing = false;
+// 会话代号：异步请求返回时若已切换会话，丢弃旧结果，避免把 A 的消息画进 B
+let sessionEpoch = 0;
 
 async function refreshSession() {
   if (refreshing) return; // 防止并发刷新叠加渲染，卡住主线程
   refreshing = true;
   const dbg = $('dbg');
+  const sidAtStart = state.sessionId;
   try {
-    if (!state.sessionId) {
+    if (!sidAtStart) {
       if (dbg) dbg.textContent = '刷新: 无 sessionId';
       return;
     }
-    const msgs = await rpc('cc_list_messages', { p_session: state.sessionId });
+    const msgs = await rpc('cc_list_messages', { p_session: sidAtStart });
+    if (state.sessionId !== sidAtStart) return; // 请求期间切换了会话，丢弃旧结果
     const newestId = msgs && msgs.length ? msgs[msgs.length - 1].id : 0;
     const lastMsg = msgs && msgs.length ? msgs[msgs.length - 1] : null;
     // 消息 id 每次整表重同步都会变，用最后一条的特征判断是否真的有新内容
@@ -2489,7 +2555,7 @@ async function refreshSession() {
       ? [msgs.length, lastMsg.sent_at || '', lastMsg.role || '', (lastMsg.content || '').length, lastMsg.tool_name || ''].join('|')
       : '0';
     const turnEnded = !!(lastMsg && lastMsg.role === '__turn_end__');
-    if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${state.sessionId.slice(0, 8)}`;
+    if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${sidAtStart.slice(0, 8)}`;
     if (!msgs || !msgs.length) return;
     if (newestId !== lastMsgId) {
       // 有新消息刷新 = 页面不是完全静置：重置计时；若已在陪伴模式则静默退出
@@ -2517,6 +2583,7 @@ function clearSessionOriginalImgs() {
 }
 
 async function openSession(s) {
+  const epoch = ++sessionEpoch;
   clearSessionOriginalImgs();
   state.sessionId = s.id;
   try {
@@ -2533,11 +2600,14 @@ async function openSession(s) {
   chat.appendChild(el('div', 'day', s.title || s.id.slice(0, 8)));
   try {
     const msgs = await rpc('cc_list_messages', { p_session: s.id });
+    if (epoch !== sessionEpoch) return; // 已切换到别的会话
     renderMessages(msgs, { bottom: true });
     lastMsgId = msgs && msgs.length ? msgs[msgs.length - 1].id : 0;
   } catch (err) {
+    if (epoch !== sessionEpoch) return;
     addCost('读取历史失败：' + err.message);
   }
+  if (epoch !== sessionEpoch) return;
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(refreshSession, 3000);
 }
@@ -2752,11 +2822,14 @@ document.addEventListener('touchend', (e) => {
 }, {passive: true});
 document.addEventListener('touchcancel', () => { edgeSwipe = null; }, {passive: true});
 function newSession() {
+  sessionEpoch += 1;
   clearSessionOriginalImgs();
   state.sessionId = null;
   try { localStorage.removeItem('cc_last_session'); } catch (e) { /* 忽略 */ }
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = null;
+  lastMsgId = 0;
+  lastFingerprint = '';
   renderedCount = 0;
   stickBottom = true;
   hideNewMsg();
@@ -2964,6 +3037,8 @@ $('fileInput').addEventListener('change', async (e) => {
             ? PENDING_ORIGINALS.indexOf(original)
             : PENDING_IMAGES.findIndex((s) => !s || !String(s).startsWith('data:'));
           if (idx >= 0) {
+            const gone = PENDING_ORIGINALS[idx];
+            if (gone && gone.url) { try { URL.revokeObjectURL(gone.url); } catch (_) {} }
             PENDING_IMAGES.splice(idx, 1);
             PENDING_ORIGINALS.splice(idx, 1);
           }
@@ -3042,12 +3117,27 @@ $('input').addEventListener('input', autoGrow);
 $('input').addEventListener('input', () => { lastActivity = Date.now(); });
 $('input').addEventListener('blur', () => { lastActivity = Date.now(); }); // 退出输入框后重新计时
 $('input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  if (e.isComposing) return; // 中文输入法组词中，不发送
+  e.preventDefault();
+  // 运行中按 Enter 不发送也不暂停（暂停只走按钮，避免误触）
+  if (state.busy || cmdRunning) return;
+  send();
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.14.1';
 const CHANGELOG = [
+  {
+    v: '0.14.1', date: '2026-12-01',
+    items: [
+      '审批轮询只在命令执行期间进行：结束后立即停止，不再持续请求或把旧审批带到别的会话',
+      '运行中按 Enter 不会并发发送；暂停只通过按钮触发，避免误触',
+      '快速切换会话时校验会话代号，旧请求晚返回也不会画进当前会话',
+      '流式回复在工具卡插入后仍能继续更新；多问题提问逐题作答后合并提交，不再丢题',
+      '修复原图 objectURL 泄漏与失败记录重复/超长问题；新版本自动刷新不再打断执行中的任务',
+    ],
+  },
   {
     v: '0.14.0', date: '2026-12-01',
     items: [
@@ -3932,6 +4022,11 @@ syncIdleUI();
 if ('serviceWorker' in navigator) {
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (state.busy || cmdRunning) {
+      // 执行中的任务不打断：等命令结束后由 setSendState(false) 触发刷新
+      swReloadPending = true;
+      return;
+    }
     if (refreshing) return;
     refreshing = true;
     location.reload();
