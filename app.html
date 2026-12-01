@@ -392,11 +392,16 @@
   .logitem::before{content:'·';position:absolute;left:4px;color:var(--accent)}
   .verbtn{border:none;background:none;color:var(--accent-deep);font-size:11.5px;
     font-weight:600;margin-left:auto;padding:2px 4px}
-  /* 刷新统计默认隐藏：只保留给排障用，不占手机屏幕、不暴露会话 id */
-  #dbg{display:none;flex:none;height:14px;line-height:14px;padding:0 14px;font-size:9px;color:var(--faint);
-    position:relative;z-index:1;
-    background:var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-    text-align:left;pointer-events:none;user-select:none}
+  /* 同步状态条：一行轻量信息（状态点 + 最近同步 + 消息数），不暴露会话 id */
+  #dbg{flex:none;height:18px;padding:0 14px;font-size:9.5px;color:var(--faint);
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    border-top:1px solid var(--line);background:var(--bg);
+    position:relative;z-index:1;overflow:hidden;user-select:none}
+  #dbg .dbg-l{display:inline-flex;align-items:center;gap:5px;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #dbg .dbg-dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+  #dbg.err .dbg-dot{background:var(--accent)}
+  #dbg #dbgR{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:52%}
   #dbg:empty{display:none}
   .setbar{flex:none;display:flex;gap:6px;padding:8px 12px 6px;background:var(--bg);
     border-top:1px solid var(--line);overflow-x:auto;position:relative;z-index:1}
@@ -478,12 +483,15 @@
 
 <div id="chatwrap">
   <main id="chat" aria-live="polite">
-    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.3 更新日志</a></div>
+    <div class="day" id="welcome">手机电脑共用会话 · 随时下指令 · <a class="loglink" id="welcomeLog">v0.14.4 更新日志</a></div>
   </main>
   <button class="newmsg" id="newMsgBtn" aria-label="有新回复，跳到最新消息"><span id="newMsgLabel">新回复</span> <span class="nmarrow">↓</span></button>
 </div>
 
-<div id="dbg" aria-hidden="true"></div>
+<div id="dbg" aria-hidden="true">
+  <span class="dbg-l"><span class="dbg-dot"></span><span id="dbgL">等待同步</span></span>
+  <span id="dbgR"></span>
+</div>
 
 <div class="setbar" id="setBar">
   <button class="setchip" id="chipModel">模型: Default</button>
@@ -575,7 +583,7 @@
   <div class="dfoot">
     <span class="pulse" id="hbDot"></span>
     <span id="hbText">检查电脑状态…</span>
-    <button class="verbtn" id="logBtn">v0.14.3</button>
+    <button class="verbtn" id="logBtn">v0.14.4</button>
   </div>
 </aside>
 
@@ -2555,14 +2563,23 @@ let refreshing = false;
 // 会话代号：异步请求返回时若已切换会话，丢弃旧结果，避免把 A 的消息画进 B
 let sessionEpoch = 0;
 
+// 同步状态条：左侧状态点 + 文字，右侧消息数/编号；失败时变橙点
+function setDbg(left, right, isErr) {
+  const box = $('dbg');
+  if (!box) return;
+  const l = $('dbgL'), r = $('dbgR');
+  if (l) l.textContent = left || '';
+  if (r) r.textContent = right || '';
+  box.classList.toggle('err', !!isErr);
+}
+
 async function refreshSession() {
   if (refreshing) return; // 防止并发刷新叠加渲染，卡住主线程
   refreshing = true;
-  const dbg = $('dbg');
   const sidAtStart = state.sessionId;
   try {
     if (!sidAtStart) {
-      if (dbg) dbg.textContent = '刷新: 无 sessionId';
+      setDbg('等待会话', '', false);
       return;
     }
     const msgs = await rpc('cc_list_messages', { p_session: sidAtStart });
@@ -2574,7 +2591,8 @@ async function refreshSession() {
       ? [msgs.length, lastMsg.sent_at || '', lastMsg.role || '', (lastMsg.content || '').length, lastMsg.tool_name || ''].join('|')
       : '0';
     const turnEnded = !!(lastMsg && lastMsg.role === '__turn_end__');
-    if (dbg) dbg.textContent = `刷新 ${new Date().toLocaleTimeString()} | ${(msgs || []).length}条 | 最新#${newestId} | ${sidAtStart.slice(0, 8)}`;
+    setDbg('同步 ' + new Date().toLocaleTimeString(),
+      `${(msgs || []).length} 条 · 最新 #${newestId}`, false);
     if (!msgs || !msgs.length) return;
     if (newestId !== lastMsgId) {
       // 有新消息刷新 = 页面不是完全静置：重置计时；若已在陪伴模式则静默退出
@@ -2588,7 +2606,7 @@ async function refreshSession() {
     }
     lastFingerprint = fingerprint;
   } catch (e) {
-    if (dbg) dbg.textContent = '刷新失败: ' + String(e.message || e).slice(0, 80);
+    setDbg('同步失败', String(e.message || e).slice(0, 48), true);
   } finally {
     refreshing = false;
   }
@@ -3145,7 +3163,7 @@ $('input').addEventListener('keydown', (e) => {
 });
 
 // ---- 版本与更新日志 ----
-const APP_VERSION = '0.14.3';
+const APP_VERSION = '0.14.4';
 // 每个大版本的一句话总结：显示在对应版本卡片上，折叠时也能一眼看到重点
 const VERSION_SUMMARIES = {
   '0.14': '全面安全审计与地基加固：云端权限收敛、Markdown 消毒、暂停/审批/会话状态机修复、UI 适配',
@@ -3165,6 +3183,13 @@ const VERSION_SUMMARIES = {
 };
 
 const CHANGELOG = [
+  {
+    v: '0.14.4', date: '2026-12-01',
+    items: [
+      '恢复同步状态栏：一行显示最近同步时间与消息条数/最新编号，失败时状态点变橙',
+      '状态栏不再暴露会话编号，排版改为左右两端对齐，只占 18px 高度',
+    ],
+  },
   {
     v: '0.14.3', date: '2026-12-01',
     items: [
